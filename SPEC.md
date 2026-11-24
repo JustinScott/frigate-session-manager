@@ -93,3 +93,7 @@ Notification sending/retry orchestration, person identity recognition, threat/in
 ## 9. Technical validation needed
 
 Verify HA and Frigate versions; real MQTT object/review message formats and frequency; action-with-response API and error behavior; `Store` write ordering and recovery; occupancy state semantics; existing automation timing; HA native debug support, journal path and query access; UI config-flow/entity capabilities. Design choices must align with current HA developer documentation and supported APIs.
+
+## 10. Initial engine increment
+
+Implemented a pure per-camera session model with monotonic receipt time, continuous vacancy plus last activity timeout, bounded active track count, and conservative advice. The 120-second constructor default is provisional; migration must preserve or explicitly choose the configured timeout. A minimal successful handoff marker is proposed because granting permission alone cannot establish that a notification was sent; no delivery or retry logic is included. Concurrent alerts before handoff may both proceed intentionally. The adapter must validate source ordering, normalize review payloads, bound zone/ID data, reconcile missing tracks and occupancy freshness, and associate handoff with the correct session. None of these adapter contracts or restart persistence is implemented yet. Eight synthetic behavioral tests passed locally with Python unittest; live payload validation remains outstanding.

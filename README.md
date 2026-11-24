@@ -26,3 +26,5 @@ See [SPEC.md](SPEC.md) for requirements and milestones, and [AGENTS.md](AGENTS.m
 ## Development
 
 Changes should be tested, committed, and pushed to GitHub in coherent increments. Never commit credentials, access tokens, private network details, images, raw camera footage or personally sensitive event histories.
+
+Run the initial pure-engine tests from the repository root: `python -m unittest discover -s tests -v`. This is not yet an installable HA integration.
