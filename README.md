@@ -1,0 +1,1 @@
+# frigate-session-manager
