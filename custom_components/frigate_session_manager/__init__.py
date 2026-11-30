@@ -43,11 +43,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = collector
 
-    async def async_unload_subscriptions():
+    def unload_subscriptions():
         for unsubscribe in unsubscribers:
             unsubscribe()
 
-    entry.async_on_unload(async_unload_subscriptions)
+    entry.async_on_unload(unload_subscriptions)
     return True
 
 
