@@ -7,18 +7,52 @@ from time import monotonic
 
 from homeassistant.components import mqtt
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.event import async_track_state_change_event
 
 from .const import DOMAIN
 from .shadow_capture import ShadowCollector
 
 _LOGGER = logging.getLogger(__name__)
 TOPICS = ("frigate/events", "frigate/reviews")
+OCCUPANCY_ENTITIES = {
+    "driveway": "binary_sensor.driveway_person_occupancy",
+    "garage": "binary_sensor.garage_person_occupancy",
+    "front_door": "binary_sensor.front_door_person_occupancy",
+    "living_room": "binary_sensor.living_room_person_occupancy",
+    "office": "binary_sensor.office_person_occupancy",
+    "backyard": "binary_sensor.backyard_person_occupancy",
+    "mom_s_room": "binary_sensor.mom_person_occupancy",
+}
+
+
+def occupancy_value(state):
+    if state is None or state.state not in ("on", "off"):
+        return None
+    return state.state == "on"
+
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     collector = ShadowCollector()
     unsubscribers = []
+
+    for camera, entity_id in OCCUPANCY_ENTITIES.items():
+        collector.observe_occupancy(camera, occupancy_value(hass.states.get(entity_id)), monotonic())
+
+    @callback
+    def on_occupancy(event):
+        entity_id = event.data.get("entity_id")
+        for camera, configured_entity in OCCUPANCY_ENTITIES.items():
+            if entity_id == configured_entity:
+                collector.observe_occupancy(
+                    camera, occupancy_value(event.data.get("new_state")), monotonic()
+                )
+                break
+
+    unsubscribers.append(
+        async_track_state_change_event(hass, list(OCCUPANCY_ENTITIES.values()), on_occupancy)
+    )
 
     async def on_message(message):
         observation = collector.ingest(message.topic, message.payload, monotonic())
@@ -44,6 +78,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = collector
 
     def unload_subscriptions():
+        collector.mark_unhealthy(monotonic())
         for unsubscribe in unsubscribers:
             unsubscribe()
 
