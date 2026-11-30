@@ -15,7 +15,7 @@ from .session import CameraSession, Decision
 class CameraState:
     session: CameraSession = field(default_factory=CameraSession)
     track_versions: dict[str, tuple[float, bool]] = field(default_factory=dict)
-    review_versions: dict[str, float] = field(default_factory=dict)
+    review_versions: dict[str, tuple[float, str, bool]] = field(default_factory=dict)
     max_history: int = 4096
     reliable: bool = True
 
@@ -58,12 +58,23 @@ class CameraState:
         if not self._time(now):
             return False
         previous = self.review_versions.get(event.review_id)
-        if previous is not None and event.event_time <= previous:
-            return False
+        if previous is not None:
+            timestamp, severity, ended = previous
+            if event.event_time < timestamp or ended:
+                return False
+            if event.event_time == timestamp:
+                # A review's start_time stays fixed across severity changes.
+                # Do not downgrade an alert if an older detect update arrives.
+                if event.ended:
+                    pass
+                elif event.severity == severity:
+                    return False
+                elif severity == "alert" and event.severity != "alert":
+                    return False
         if previous is None and len(self.review_versions) >= self.max_history:
             self._degrade(now)
             return False
-        self.review_versions[event.review_id] = event.event_time
+        self.review_versions[event.review_id] = (event.event_time, event.severity, event.ended)
         return True
 
     def advise(self, now: float) -> Decision:
