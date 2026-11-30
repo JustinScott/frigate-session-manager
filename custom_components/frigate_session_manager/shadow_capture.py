@@ -56,5 +56,30 @@ class ShadowCollector:
         self.observations.append(result)
         return result
 
+    def observe_occupancy(self, camera: str, occupied: bool | None, now: float) -> None:
+        """Apply HA occupancy without assuming the MQTT connection is healthy."""
+        self.manager.camera(camera).occupancy(occupied, now)
+
+    def mark_unhealthy(self, now: float) -> None:
+        """Invalidate all known cameras after a connection or integration fault."""
+        for state in self.manager.cameras.values():
+            state.session.set_health(False, now)
+
+    def diagnostics(self, now: float) -> dict[str, Any]:
+        """Bounded, non-sensitive snapshot; no raw payloads or track IDs."""
+        return {
+            "observation_count": len(self.observations),
+            "cameras": {
+                name: {
+                    "occupancy": state.session.occupancy,
+                    "healthy": state.session.healthy,
+                    "decision": state.advise(now).value,
+                    "active": state.session.started is not None,
+                    "tracks": len(state.session.tracks),
+                }
+                for name, state in self.manager.cameras.items()
+            },
+        }
+
     def replay(self, messages: list[tuple[str, bytes | str | dict[str, Any], float]]) -> list[ShadowObservation]:
         return [self.ingest(topic, payload, now) for topic, payload, now in messages]
