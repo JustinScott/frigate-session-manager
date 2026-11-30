@@ -12,7 +12,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - name: Install Home Assistant runtime\n        run: python -m pip install homeassistant\n      - name: Compile Python sources
+      - name: Install Home Assistant runtime
+        run: python -m pip install homeassistant
+      - name: Compile Python sources
         run: python -m compileall -q custom_components tests
       - name: Run behavioral tests
         run: python -m unittest discover -s tests -v
