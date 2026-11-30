@@ -87,4 +87,5 @@ class SessionManager:
 
     def review_update(self, event: ReviewUpdate, now: float) -> bool:
         # Multi-camera reviews are correlated independently by camera.
-        return any(self.camera(name).review_update(event, now) for name in event.cameras)
+        results = [self.camera(name).review_update(event, now) for name in event.cameras]
+        return any(results)
