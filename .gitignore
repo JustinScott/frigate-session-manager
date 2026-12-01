@@ -18,3 +18,8 @@ htmlcov/
 diagnostics/
 secrets.yaml
 config/secrets.yaml
+
+# Private project planning and agent guidance
+/SPEC.md
+/AGENTS.md
+/.agents/
