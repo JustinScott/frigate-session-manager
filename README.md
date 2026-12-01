@@ -1,30 +1,24 @@
 # Frigate Session Manager
 
-A Home Assistant custom integration project for recognizing continuous **camera-level activity sessions** and advising existing notification automations whether a Frigate review alert is redundant.
+A Home Assistant custom integration for recognizing continuous camera-level activity sessions from Frigate MQTT messages and occupancy signals.
 
-**Status:** Design and implementation in progress. Not installed in production.
+**Status:** Experimental; read-only shadow mode. It does not control or suppress notifications.
 
 ## Purpose
 
-Reduce duplicate camera notifications without becoming a dependency for receiving security alerts. A notification is suppressed only when the manager has sufficiently reliable evidence of redundancy; errors, uncertainty, or manager unavailability must result in **allowing** notifications.
+The integration is designed to help reduce redundant camera notifications while favoring notification delivery whenever session state is uncertain. It does not identify people, assess intent, or deliver notifications itself.
 
-## Boundaries
+## Requirements
 
-- **Frigate:** object detections, MQTT `frigate/events` and `frigate/reviews`, and alert classification.
-- **Session manager:** per-camera activity sessions, lightweight object registry, occupancy/inactivity handling, persistence, advisory decision, and health.
-- **Existing Home Assistant notification workflow:** review trigger, snapshot/LLM enrichment, delivery, failures and retries.
-- **Optional future observability:** no dependency on Loki, Alloy or Prometheus.
+- Home Assistant with MQTT configured.
+- Frigate publishing `frigate/events` and `frigate/reviews`.
 
-The integration does **not** identify people, assess intent, send notifications, manage delivery retries, or implement cross-camera correlation in v1.
+## Installation
 
-## Safety and release process
+Add this repository as a custom integration repository in Home Assistant Marketplace (HACS), download it, and restart Home Assistant. Configure the integration through Settings > Devices & Services.
 
-Production notifications remain unchanged during development. Implement the pure Python engine with behavioral tests, adapt to Home Assistant, run in shadow mode, compare decisions, validate a fail-open advisory action and rollback, then migrate only after explicit approval. Remove legacy helpers and automations **after** proving the replacement.
+The experimental occupancy adapter currently requires installation-specific entity mappings; general-purpose configuration is not yet available. Do not use this version to suppress security notifications.
 
-See [SPEC.md](SPEC.md) for requirements and milestones, and [AGENTS.md](AGENTS.md) for engineering and change-control rules.
+## Tests
 
-## Development
-
-Changes should be tested, committed, and pushed to GitHub in coherent increments. Never commit credentials, access tokens, private network details, images, raw camera footage or personally sensitive event histories.
-
-Run the initial pure-engine tests from the repository root: `python -m unittest discover -s tests -v`. This is not yet an installable HA integration.
+With Home Assistant installed in the Python environment, run `python -m unittest discover -s tests -v` from the repository root.
