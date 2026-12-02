@@ -23,7 +23,8 @@ class ShadowCaptureTests(unittest.TestCase):
         self.assertEqual([r.accepted for r in results], [True, False, True])
         self.assertEqual(results[0].decision, Decision.ALLOW)
         self.assertEqual(results[2].decision, Decision.UNKNOWN)
-        self.assertFalse(collector.manager.camera("driveway").session.notified)
+        # Read-only replay must not silently authorize suppression.
+        self.assertEqual(collector.manager.camera("driveway").advise(6), Decision.ALLOW)
 
     def test_invalid_and_unknown_topics_fail_open(self):
         collector = ShadowCollector()
