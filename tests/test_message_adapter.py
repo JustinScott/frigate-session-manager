@@ -53,7 +53,13 @@ class AdapterTests(unittest.TestCase):
         started = self.camera.session.started
         self.camera.session.record_handoff(started, 5)
         self.assertEqual(self.camera.advise(6), Decision.REDUNDANT)
-        self.assertEqual(len(self.camera.session.tracks), 2)
+        # Ending both Frigate IDs and receiving a replacement ID must not
+        # create another notification while camera occupancy remains on.
+        self.assertTrue(self.manager.object_update(obj("end", 12, "a"), 7))
+        self.assertTrue(self.manager.object_update(obj("end", 13, "b"), 8))
+        self.assertEqual(self.camera.advise(9), Decision.REDUNDANT)
+        self.assertTrue(self.manager.object_update(obj("new", 14, "c"), 10))
+        self.assertEqual(self.camera.advise(11), Decision.REDUNDANT)
 
     def test_delayed_object_updates_do_not_resurrect_expired_session(self):
         self.manager.object_update(obj("new", 10), 3)
