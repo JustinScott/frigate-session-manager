@@ -3,6 +3,7 @@
 No notification services, suppression action or MQTT publishing.
 """
 import logging
+from math import isfinite
 from time import monotonic, time
 from datetime import timedelta
 
@@ -18,6 +19,7 @@ from .shadow_capture import ShadowCollector
 
 _LOGGER = logging.getLogger(__name__)
 TOPICS = ("frigate/events", "frigate/reviews")
+RESET_TIMEOUT_ENTITY = "input_number.frigate_activity_reset_timeout"
 OCCUPANCY_ENTITIES = {
     "driveway": "binary_sensor.driveway_person_occupancy",
     "garage": "binary_sensor.garage_person_occupancy",
@@ -29,6 +31,17 @@ OCCUPANCY_ENTITIES = {
 }
 
 
+def reset_timeout_value(state):
+    """Read the same positive seconds setting as the live HA lock reset."""
+    if state is None:
+        return None
+    try:
+        value = float(state.state)
+    except (TypeError, ValueError):
+        return None
+    return value if isfinite(value) and value > 0 else None
+
+
 def occupancy_value(state):
     if state is None or state.state not in ("on", "off"):
         return None
@@ -38,6 +51,11 @@ def occupancy_value(state):
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     collector = ShadowCollector()
+    reset_timeout = reset_timeout_value(hass.states.get(RESET_TIMEOUT_ENTITY))
+    if reset_timeout is None:
+        _LOGGER.warning("Frigate reset timeout helper unavailable; retaining shadow default until valid")
+    else:
+        collector.manager.timeout = reset_timeout
     unsubscribers = []
     store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.journal")
     journal = Journal()
@@ -82,6 +100,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     for camera, entity_id in OCCUPANCY_ENTITIES.items():
         collector.observe_occupancy(camera, occupancy_value(hass.states.get(entity_id)), monotonic())
         record(camera, "startup", monotonic())
+
+    @callback
+    def on_timeout_change(event):
+        new_timeout = reset_timeout_value(event.data.get("new_state"))
+        if new_timeout is None:
+            _LOGGER.warning("Ignoring invalid Frigate reset timeout helper state")
+            return
+        collector.manager.timeout = new_timeout
+        for camera_state in collector.manager.cameras.values():
+            camera_state.session.timeout = new_timeout
+
+    unsubscribers.append(async_track_state_change_event(
+        hass, [RESET_TIMEOUT_ENTITY], on_timeout_change
+    ))
 
     @callback
     def on_occupancy(event):
