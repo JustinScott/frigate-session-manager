@@ -12,7 +12,7 @@ class ShadowCaptureTests(unittest.TestCase):
         collector.manager.camera("driveway").occupancy(True, 2)
         message = {"type": "new", "after": {
             "camera": "driveway", "id": "track-1", "frame_time": 10,
-            "current_zones": ["yard_driveway"]}}
+            "current_zones": ["yard_driveway"], "label": "person"}}
         results = collector.replay([
             ("frigate/events", message, 3),
             ("frigate/events", message, 4),
