@@ -49,10 +49,7 @@ class CameraState:
             self._degrade(now)
             return False
         self.track_versions[event.track_id] = (event.event_time, not event.active)
-        # Only person detections can contribute to a person-activity session.
-        # Non-person messages remain accepted for ordering and deduplication.
-        if event.label == "person":
-            self.session.observe_track(event.track_id, event.active, event.zones, now)
+        self.session.observe_track(event.track_id, event.active, event.zones, now)
         if not self.session.healthy:
             self.reliable = False
         return True
