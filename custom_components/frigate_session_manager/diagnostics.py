@@ -7,4 +7,5 @@ async def async_get_config_entry_diagnostics(hass, entry):
     records = runtime["journal"].export(time())["records"]
     return {"frigate_availability": runtime["availability"],
             "snapshot": runtime["collector"].diagnostics(monotonic()),
+            "notification_receipts_shadow": runtime["receipt_shadow"].snapshot(),
             "record_count": len(records), "records": records}
