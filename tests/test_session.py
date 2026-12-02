@@ -112,12 +112,13 @@ class SessionTests(unittest.TestCase):
         self.handoff()
         self.s.observe_track('a', True, frozenset(), 4)
         self.s.observe_occupancy(False, 5)
-        self.s.tick(100)
-        self.assertEqual(self.s.advise(101), Decision.ALLOW)
+        self.s.tick(69)
+        self.assertIsNotNone(self.s.started)
         # The track remains present, but vacancy plus inactivity expires.
         self.s.tick(70)
         self.assertIsNone(self.s.started)
         self.assertFalse(self.s.tracks)
+        self.assertEqual(self.s.advise(71), Decision.ALLOW)
 
 
 if __name__ == '__main__':
