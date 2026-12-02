@@ -109,6 +109,33 @@ class SessionTests(unittest.TestCase):
         self.s.observe_track('b', True, frozenset(), 5)
         self.assertEqual(self.s.advise(6), Decision.UNKNOWN)
 
+    def test_expiration_deadline_is_based_on_vacancy_and_qualifying_activity(self):
+        """External contract: no early expiry, eventual rearm at the deadline."""
+        cases = (
+            # vacancy, most recent qualifying activity, expected deadline
+            (10, 2, 75),
+            (55, 50, 120),
+            (25, 20, 90),
+        )
+        for vacancy, activity, deadline in cases:
+            with self.subTest(vacancy=vacancy, activity=activity):
+                session = CameraSession(timeout=65)
+                session.set_health(True, 1)
+                session.observe_occupancy(True, 2)
+                if activity > 2:
+                    session.observe_occupancy(True, activity)
+                session.record_handoff(session.started, activity)
+                session.observe_occupancy(False, vacancy)
+                session.tick(deadline - 1)
+                session.observe_occupancy(True, deadline - 0.5)
+                self.assertEqual(session.advise(deadline - 0.25), Decision.REDUNDANT,
+                                 "An early timeout must not rearm the notification")
+                session.observe_occupancy(False, deadline + 1)
+                session.tick(deadline + 65)
+                session.observe_occupancy(True, deadline + 66)
+                self.assertEqual(session.advise(deadline + 67), Decision.ALLOW,
+                                 "A vacant session must eventually rearm")
+
     def test_conflicting_vacancy(self):
         self.handoff()
         self.s.observe_track('a', True, frozenset(), 4)
