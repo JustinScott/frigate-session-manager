@@ -16,6 +16,7 @@ from .journal import Journal
 
 from .const import DOMAIN
 from .shadow_capture import ShadowCollector
+from .receipt_shadow import ReceiptShadow
 
 _LOGGER = logging.getLogger(__name__)
 TOPICS = ("frigate/events", "frigate/reviews")
@@ -63,7 +64,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         journal.restore(await store.async_load(), time())
     except Exception:
         _LOGGER.exception("Could not restore shadow journal")
-    runtime = {"collector": collector, "journal": journal, "availability": "unknown", "store": store}
+    runtime = {"collector": collector, "journal": journal, "availability": "unknown", "store": store,
+               "receipt_shadow": ReceiptShadow()}
     previous = {}
 
     def record(camera, source, now, **details):
@@ -142,6 +144,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             observation.topic, observation.camera, observation.accepted,
             observation.decision.value, observation.reason,
         )
+
+    @callback
+    def on_notification_attempt(event):
+        # An explicit, uniquely tagged attempt from a notification script.
+        # Observation only; never changes the session engine or live locks.
+        runtime["receipt_shadow"].observe_attempt(event.data)
+
+    @callback
+    def on_notification_receipt(event):
+        # Android Companion App event; unmatched receipts are counted.
+        runtime["receipt_shadow"].observe_receipt(event.data)
+
+    unsubscribers.append(hass.bus.async_listen(
+        "frigate_session_manager_notification_attempt", on_notification_attempt))
+    unsubscribers.append(hass.bus.async_listen(
+        "mobile_app_notification_received", on_notification_receipt))
 
     try:
         for topic in TOPICS:
