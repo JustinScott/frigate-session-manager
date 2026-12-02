@@ -36,6 +36,10 @@ class CameraState:
         self.session.observe_occupancy(occupied, now)
 
     def object_update(self, event: ObjectUpdate, now: float) -> bool:
+        # Only people qualify as physical activity for the current live
+        # notification contract. Keep parsing other labels for diagnostics.
+        if event.label != "person":
+            return False
         if not self._time(now):
             return False
         previous = self.track_versions.get(event.track_id)
