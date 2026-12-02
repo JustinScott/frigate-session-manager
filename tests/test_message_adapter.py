@@ -10,7 +10,7 @@ def obj(kind, stamp, track="a", camera="driveway"):
     return normalize_object({"type": kind, "after": {
         "camera": camera, "id": track, "frame_time": stamp,
         "end_time": stamp if kind == "end" else None,
-        "current_zones": ["yard_driveway"]}})
+        "current_zones": ["yard_driveway"], "label": "person"}})
 
 
 def review(kind, stamp, rid="r1"):
@@ -63,6 +63,22 @@ class AdapterTests(unittest.TestCase):
         # A real new occupancy transition is qualifying activity.
         self.camera.occupancy(True, 132)
         self.assertIsNotNone(self.camera.session.started)
+
+    def test_vehicle_does_not_extend_person_session(self):
+        self.manager.object_update(obj("new", 10, "person"), 3)
+        self.camera.occupancy(False, 10)
+        vehicle = normalize_object({"type": "new", "after": {
+            "camera": "driveway", "id": "vehicle", "label": "car",
+            "frame_time": 20, "current_zones": ["yard_driveway"]}})
+        self.assertTrue(self.manager.object_update(vehicle, 100))
+        self.camera.session.tick(130)
+        self.assertIsNone(self.camera.session.started)
+
+    def test_missing_object_label_fails_open_at_parser(self):
+        from custom_components.frigate_session_manager.frigate_messages import InvalidMessage
+        with self.assertRaises(InvalidMessage):
+            normalize_object({"type": "new", "after": {
+                "camera": "driveway", "id": "unknown", "frame_time": 10}})
 
     def test_history_overflow_fails_open(self):
         self.camera.max_history = 1
