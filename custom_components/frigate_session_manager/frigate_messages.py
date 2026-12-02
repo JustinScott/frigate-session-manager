@@ -20,6 +20,7 @@ class ObjectUpdate:
     active: bool
     zones: frozenset[str]
     event_time: float
+    label: str
 
 
 @dataclass(frozen=True)
@@ -79,13 +80,14 @@ def normalize_object(payload: bytes | str | dict) -> ObjectUpdate:
         _object(before)
     camera = _string(after.get("camera"), "camera")
     track_id = _string(after.get("id"), "track id")
+    label = _string(after.get("label"), "object label")
     zones = after.get("current_zones", [])
     if not isinstance(zones, list) or len(zones) > 64 or any(not isinstance(z, str) or not z or len(z) > 128 for z in zones):
         raise InvalidMessage("invalid zones")
     timestamp = after.get("end_time") if kind == "end" else after.get("frame_time")
     if timestamp is None and kind == "end":
         timestamp = after.get("frame_time")
-    return ObjectUpdate(camera, track_id, kind != "end", frozenset(zones), _timestamp(timestamp))
+    return ObjectUpdate(camera, track_id, kind != "end", frozenset(zones), _timestamp(timestamp), label)
 
 
 def normalize_review(payload: bytes | str | dict) -> ReviewUpdate:
