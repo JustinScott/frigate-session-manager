@@ -38,3 +38,8 @@ Keep installation-specific entity mappings and private planning documents out of
 - **Open liveness issue:** session health defaults false; review whether live integration ever transitions it to true. A permanently unknown advisory decision is safe but not useful.
 - **Open CI evidence:** GitHub has not returned a completed workflow result for this branch. Test success is unverified.
 - **Inventory limitation:** GitHub code search returned no indexed results and directory enumeration is not supported by the available file fetch. Four test files have been directly fetched; full inventory remains unverified.
+
+## Additional audit actions
+- Added shadow replay tests for full occupancy → successful handoff → redundant advice → vacancy → expiration despite lingering object updates → re-occupancy → allow, and for unknown occupancy fail-open. These assert externally observable decisions and diagnostics, not track-map contents.
+- Keep implementation defects (such as person-label filtering) as separate findings; do not silently change implementation during this test audit.
+- The complete repository test inventory is still not independently verified; CI results for the newest test commit are pending confirmation.
