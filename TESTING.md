@@ -72,3 +72,7 @@ Read directly from Home Assistant stored configurations (no automation was modif
 - The new exact-deadline unit test establishes pure-engine timing, **not** the real once-per-minute shadow automation's actual evaluation time.
 
 **Release gate:** Establish whether the target is (A) exact parity with current live notification lock/reset, (B) shadow session model semantics, or (C) an explicitly approved hybrid. Build an independent decision matrix for chosen contract and then replay it; do not silently equate the three. No production automation changes, merge, or deployment were made.
+
+### UI-configured timeout alignment
+
+The integration now reads `input_number.frigate_activity_reset_timeout` at startup and listens for state changes. A valid finite positive number updates both the manager's future-session timeout and existing sessions' timeout. Missing/invalid helper values are ignored with a warning (startup retains the shadow default of 120 seconds). This **aligns the timeout value**, not yet the exact live-reset clock semantics: live HA uses uninterrupted occupancy-off duration; the engine still uses its own session activity/vacancy model. A dedicated integration-level test for helper updates and invalid states remains a release gate. No HA helper or automation was modified.
