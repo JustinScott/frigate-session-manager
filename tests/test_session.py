@@ -56,7 +56,7 @@ class SessionTests(unittest.TestCase):
         self.assertIsNone(self.s.started)
         self.assertFalse(self.s.tracks)
 
-    def test_new_person_activity_while_occupied_extends_session(self):
+    def test_vacancy_timeout_starts_when_occupancy_turns_off(self):
         self.s.observe_track('a', True, frozenset(), 4)
         self.s.observe_track('b', True, frozenset(), 50)
         self.s.observe_occupancy(False, 55)
@@ -110,10 +110,10 @@ class SessionTests(unittest.TestCase):
         self.s.observe_track('b', True, frozenset(), 5)
         self.assertEqual(self.s.advise(6), Decision.UNKNOWN)
 
-    def test_expiration_deadline_is_based_on_vacancy_and_qualifying_activity(self):
+    def test_live_reset_deadline_is_based_on_continuous_vacancy(self):
         """External contract: no early expiry, eventual rearm at the deadline."""
         cases = (
-            # vacancy, most recent qualifying activity, expected deadline
+            # vacancy, preceding activity (does not reset vacancy clock), expected deadline
             (10, 2, 75),
             (55, 50, 120),
             (25, 20, 90),
