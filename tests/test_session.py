@@ -39,7 +39,7 @@ class SessionTests(unittest.TestCase):
     def test_driveway_stuck_track_does_not_block_expiration(self):
         self.s.observe_track('stuck', True, frozenset({'yard'}), 4)
         self.s.observe_occupancy(False, 10)
-        for second in (20, 40, 80, 120):
+        for second in (20, 40, 60, 70):
             self.s.observe_track('stuck', True, frozenset({'yard'}), second)
         self.s.tick(74)
         self.assertIsNotNone(self.s.started)
