@@ -35,3 +35,16 @@ Do not copy the example IDs into production; generate a unique attempt ID and ob
 3. Validate diagnostics and HA event correlation under normal and offline/reconnect tests; measure coverage and latency for at least a week.
 4. Add durable retention or explicit restart semantics for attempts before relying on longitudinal metrics. Current shadow attempts are in-memory and reset on integration restart.
 5. Verify test suite and CI on the current commit. Never enable receipt-based suppression based solely on this draft.
+
+## Verified live notification path (read-only inspection, 2026-12-02)
+- `script.frigate_notify_phone_and_pc` sends the initial phone alert and BOX1 alert in parallel. It later updates the **same phone notification** with an AI summary.
+- The phone payload already has `tag: "{{ notification_id }}"` (a stable Frigate review identifier), `channel: Motion`, and other existing notification data. The update deliberately reuses that tag. **Do not replace the tag with a fresh per-send tag**: doing so would break Android replacement semantics.
+- `script.notify_justin_phone` forwards `notification_data` to `notify.mobile_app_pixel_9`. Current live Frigate payloads do not set `confirmation: true`.
+- Neither live script was edited. The current integration listener can observe receipts but cannot infer that a notification was sent from an absent receipt.
+
+## Integration-only review decision
+- Keep `notification_id` as the notification tag. Correlate multiple stages/attempts to that same tag using separate stage/attempt metadata, never by silently changing the replacement tag.
+- Do not modify the live automation or either live script as part of this draft. In the current code, `frigate_session_manager_notification_attempt` is a **proposed explicit event contract**, not an event that the existing scripts emit.
+- To measure missing confirmations without editing existing scripts, a future integration-owned notification handoff service could emit attempt observations and forward the exact existing payload (including its unchanged tag), but switching callers to that service would itself require a separately reviewed live-path change. Alternatively, an explicit event from the live script is a small but still production change.
+- Passive-only deployment before such a change may count receipt events but **cannot establish a delivery success rate**. Mark metrics as not instrumented rather than treating absent attempt records as success.
+- The initial and update stages can share a tag, and receipt events may not distinguish which stage was received. Do not claim per-stage confirmation without a separate supported correlation signal.
