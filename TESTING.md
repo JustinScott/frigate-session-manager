@@ -76,3 +76,42 @@ Read directly from Home Assistant stored configurations (no automation was modif
 ### UI-configured timeout alignment
 
 The integration now reads `input_number.frigate_activity_reset_timeout` at startup and listens for state changes. A valid finite positive number updates both the manager's future-session timeout and existing sessions' timeout. Missing/invalid helper values are ignored with a warning (startup retains the shadow default of 120 seconds). This **aligns the timeout value**, not yet the exact live-reset clock semantics: live HA uses uninterrupted occupancy-off duration; the engine still uses its own session activity/vacancy model. A dedicated integration-level test for helper updates and invalid states remains a release gate. No HA helper or automation was modified.
+
+## Live-automation oracle: existing tests, one by one (2026-12-02)
+
+**Reference:** current HA `smart_camera_notification` and `frigate_activity_lock_reset`, with the UI helper at 65 s when inspected. These tests exercise the advisory engine, not the live HA automation. Classification: **MATCH** = expected advisory decision follows the live lock rule for the scenario; **EXTENSION** = proposed safety/parser behavior not specified by the live automation; **GAP** = existing test is insufficient or potentially misleading for live parity. A test can have multiple classifications.
+
+| Test | Classification | Independent live-rule check / limitation |
+| --- | --- | --- |
+| session.first_alert_and_failed_delivery | EXTENSION / GAP | First unlocked eligible person review notifies; live lock is set **before** script invocation, so failure does **not** automatically leave unlocked. Test's failed-delivery assumption is proposed safer behavior, not live parity. |
+| session.continuous_activity | MATCH | Occupancy remains on; live lock never resets regardless of object-ID churn or elapsed time. |
+| session.flicker_and_expiration | MATCH | Off interval shorter than 65 s preserves lock; uninterrupted off for 65 s permits rearm. |
+| session.driveway_stuck_track_does_not_block_expiration | MATCH | Live reset reads occupancy, not lingering Frigate object IDs. |
+| session.new_track_while_vacant_does_not_extend_activity | MATCH | Live lock reset ignores Frigate event updates while occupancy remains off. |
+| session.new_person_activity_while_occupied_extends_session | MATCH / GAP | Latest activity precedes vacancy, so this only proves expiry at vacancy+65; it does **not** demonstrate that object activity changes the live reset clock. Test name is misleading and no person label is checked. |
+| session.vacancy_flicker_keeps_session | MATCH | Reoccupancy interrupts continuous-off interval. |
+| session.unknown_occupancy_never_ends_session_by_timeout | EXTENSION | Live reset does not clear lock on unknown; advisory UNKNOWN is conservative but not an explicit live notification decision. |
+| session.unknown_and_health_loss | EXTENSION | Fail-open after unknown/health loss is the advisory safety policy, not current live lock implementation. |
+| session.late_handoff | EXTENSION | Live automation does not have session-ID-checked handoff; late completion is an advisory concern. |
+| session.stale_receipt | EXTENSION | Monotonic receipt validation is not in live HA lock automation. |
+| session.track_overflow_fails_open | EXTENSION | Bounded track resources and UNKNOWN are advisory-specific. |
+| session.expiration_deadline_is_based_on_vacancy_and_qualifying_activity | MATCH / GAP | Expected boundary equals vacancy+65 in all three cases. This matches live continuous-off rule; the title wrongly suggests a tested dependence on last activity. |
+| session.conflicting_vacancy | MATCH | Off for 65 s clears live lock regardless of lingering track. |
+| adapter.duplicate_and_stale_object_update | EXTENSION | Parser ordering is not live notification reset logic; live notification consumes reviews, not events. |
+| adapter.review_does_not_end_session_or_authorize_suppression | MATCH / EXTENSION | Review end does not reset live lock; handoff semantics are advisory-specific. |
+| adapter.multiple_tracks_share_camera_session | MATCH | While occupancy remains on, live lock stays on despite track end/new ID. |
+| adapter.delayed_object_updates_do_not_resurrect_expired_session | MATCH / EXTENSION | Stale object frames do not set live lock; adapter timestamp handling is additional. |
+| adapter.history_overflow_fails_open | EXTENSION | Resource safety requirement, not HA lock behavior. |
+| adapter.unknown_occupancy_never_suppresses | EXTENSION | Advisory UNKNOWN is safer than assuming lock state. |
+| shadow.replay_does_not_mark_notifications_sent | MATCH / EXTENSION | Read-only replay must not send/mark handoff; live automation only locks after qualifying alert. |
+| shadow.invalid_and_unknown_topics_fail_open | EXTENSION | Invalid MQTT is not a qualifying live notification trigger. UNKNOWN is advisory policy. |
+| shadow.complete_occupancy_lifecycle_uses_external_decisions | MATCH / GAP | At timeout=120, off for 120 s then reoccupancy allows; live helper currently 65, so this is a parameterized-engine test, **not** a current live-config parity replay. |
+| shadow.unknown_occupancy_prevents_redundant_advice | EXTENSION | Advisory fail-open requirement. |
+| shadow.bounded_observation_history | EXTENSION | Intentional resource cap, not notification behavior. |
+| messages.object_lifecycle_and_zones | EXTENSION | Parser contract; live notification consumes reviews and requires person. |
+| messages.review_lifecycle | EXTENSION | Parser contract; missing live alert-escalation/person/detection eligibility assertions. |
+| messages.reject_untrusted_payloads | EXTENSION | Security boundary, not notification behavior. |
+
+**Timing correction to prior audit note:** Because the engine only refreshes `last_activity` while occupancy is true, under normal ordered inputs `last_activity <= vacant_since` during vacancy. Thus `max(vacant_since,last_activity)+timeout` simplifies to **vacant_since+timeout**, and the engine's expiration clock agrees with the live lock's continuous-off duration in these cases. It does **not** agree with the shadow automation's last-activity+120 model or its minute-granularity scheduling. The previous note suggesting a routine discrepancy between the engine and live vacancy clock was overstated.
+
+**Live-parity gaps requiring distinct validation:** (1) actual eligible review selection: new alert or detect→alert, person, detection ID, notification toggle; (2) lock-before-send failure semantics vs safer advisory successful-handoff contract; (3) HA helper value and change propagation; (4) restart/recovery checks and unknown/off transitions; (5) cross-camera scope and aliases. Do not claim the 28 tests cover these. No implementation change to notification decisions is authorized.
