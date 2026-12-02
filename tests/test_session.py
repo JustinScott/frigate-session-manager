@@ -36,6 +36,50 @@ class SessionTests(unittest.TestCase):
         self.s.observe_occupancy(True, 86)
         self.assertEqual(self.s.advise(87), Decision.ALLOW)
 
+    def test_driveway_stuck_track_does_not_block_expiration(self):
+        self.s.observe_track('stuck', True, frozenset({'yard'}), 4)
+        self.s.observe_occupancy(False, 10)
+        for second in (20, 40, 80, 120):
+            self.s.observe_track('stuck', True, frozenset({'yard'}), second)
+        self.s.tick(74)
+        self.assertIsNotNone(self.s.started)
+        self.s.tick(75)
+        self.assertIsNone(self.s.started)
+        self.assertFalse(self.s.tracks)
+
+    def test_new_track_while_vacant_does_not_extend_activity(self):
+        self.s.observe_occupancy(False, 10)
+        self.s.observe_track('stale-a', True, frozenset(), 30)
+        self.s.observe_track('stale-b', True, frozenset(), 60)
+        self.s.tick(75)
+        self.assertIsNone(self.s.started)
+        self.assertFalse(self.s.tracks)
+
+    def test_new_person_activity_while_occupied_extends_session(self):
+        self.s.observe_track('a', True, frozenset(), 4)
+        self.s.observe_track('b', True, frozenset(), 50)
+        self.s.observe_occupancy(False, 55)
+        self.s.tick(114)
+        self.assertIsNotNone(self.s.started)
+        self.s.tick(115)
+        self.assertIsNone(self.s.started)
+
+    def test_vacancy_flicker_keeps_session(self):
+        self.s.observe_occupancy(False, 10)
+        self.s.observe_track('stuck', True, frozenset(), 12)
+        self.s.observe_occupancy(True, 20)
+        self.s.observe_occupancy(False, 25)
+        self.s.tick(89)
+        self.assertIsNotNone(self.s.started)
+        self.s.tick(90)
+        self.assertIsNone(self.s.started)
+
+    def test_unknown_occupancy_never_ends_session_by_timeout(self):
+        self.s.observe_occupancy(None, 10)
+        self.s.tick(1000)
+        self.assertIsNotNone(self.s.started)
+        self.assertEqual(self.s.advise(1001), Decision.UNKNOWN)
+
     def test_unknown_and_health_loss(self):
         self.handoff()
         self.s.observe_occupancy(None, 4)
@@ -70,9 +114,10 @@ class SessionTests(unittest.TestCase):
         self.s.observe_occupancy(False, 5)
         self.s.tick(100)
         self.assertEqual(self.s.advise(101), Decision.ALLOW)
-        self.s.observe_track('a', False, frozenset(), 102)
-        self.s.tick(167)
+        # The track remains present, but vacancy plus inactivity expires.
+        self.s.tick(70)
         self.assertIsNone(self.s.started)
+        self.assertFalse(self.s.tracks)
 
 
 if __name__ == '__main__':
