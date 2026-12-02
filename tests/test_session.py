@@ -59,9 +59,9 @@ class SessionTests(unittest.TestCase):
         self.s.observe_track('a', True, frozenset(), 4)
         self.s.observe_track('b', True, frozenset(), 50)
         self.s.observe_occupancy(False, 55)
-        self.s.tick(114)
+        self.s.tick(119)
         self.assertIsNotNone(self.s.started)
-        self.s.tick(115)
+        self.s.tick(120)
         self.assertIsNone(self.s.started)
 
     def test_vacancy_flicker_keeps_session(self):
@@ -92,6 +92,7 @@ class SessionTests(unittest.TestCase):
     def test_late_handoff(self):
         old = self.s.started
         self.s.observe_occupancy(False, 4)
+        self.s.tick(69)  # The old session must expire before the new occupancy.
         self.s.observe_occupancy(True, 70)
         self.s.record_handoff(old, 71)
         self.assertEqual(self.s.advise(72), Decision.ALLOW)
