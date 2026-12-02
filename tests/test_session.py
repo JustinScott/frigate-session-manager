@@ -15,6 +15,48 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(self.s.advise(3), Decision.ALLOW)
         self.assertEqual(self.s.advise(4), Decision.ALLOW)
 
+    def test_successful_notification_handoff_suppresses_repeat(self):
+        """Only confirmed successful service handoff may suppress another alert."""
+        session_id = self.s.started
+        self.assertEqual(self.s.advise(3), Decision.ALLOW)
+        self.s.record_handoff(session_id, 4)
+        self.assertEqual(self.s.advise(5), Decision.REDUNDANT)
+
+    def test_failed_notification_handoff_keeps_retry_eligible(self):
+        """A failed notification attempt must never be mistaken for success."""
+        self.assertEqual(self.s.advise(3), Decision.ALLOW)
+        # The notification service raises or rejects the request: no success
+        # confirmation is recorded, and the next eligible alert must be allowed.
+        self.assertEqual(self.s.advise(4), Decision.ALLOW)
+        self.assertEqual(self.s.advise(30), Decision.ALLOW)
+
+    def test_delayed_success_confirmation_only_suppresses_after_handoff(self):
+        """While service completion is pending, repeats remain eligible."""
+        session_id = self.s.started
+        self.assertEqual(self.s.advise(3), Decision.ALLOW)
+        self.assertEqual(self.s.advise(4), Decision.ALLOW)
+        self.s.record_handoff(session_id, 5)
+        self.assertEqual(self.s.advise(6), Decision.REDUNDANT)
+
+    def test_old_success_confirmation_cannot_suppress_new_session(self):
+        """A delayed success from a prior session must not lock a new one."""
+        previous_session = self.s.started
+        self.assertEqual(self.s.advise(3), Decision.ALLOW)
+        self.s.observe_occupancy(False, 10)
+        self.s.tick(75)
+        self.s.observe_occupancy(True, 76)
+        self.assertEqual(self.s.advise(77), Decision.ALLOW)
+        self.s.record_handoff(previous_session, 78)
+        self.assertEqual(self.s.advise(79), Decision.ALLOW)
+
+    def test_no_suppression_without_handoff_across_person_id_changes(self):
+        """Person-ID churn must not turn an attempted delivery into success."""
+        self.assertEqual(self.s.advise(3), Decision.ALLOW)
+        self.s.observe_track('person-1', True, frozenset(), 4)
+        self.s.observe_track('person-1', False, frozenset(), 5)
+        self.s.observe_track('person-2', True, frozenset(), 6)
+        self.assertEqual(self.s.advise(7), Decision.ALLOW)
+
     def test_continuous_activity(self):
         self.handoff()
         self.s.observe_track('a', True, frozenset({'yard'}), 4)
