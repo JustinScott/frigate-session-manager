@@ -50,6 +50,20 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(self.camera.advise(6), Decision.REDUNDANT)
         self.assertEqual(len(self.camera.session.tracks), 2)
 
+    def test_delayed_object_updates_do_not_resurrect_expired_session(self):
+        self.manager.object_update(obj("new", 10), 3)
+        self.camera.occupancy(False, 10)
+        self.manager.object_update(obj("update", 20), 80)
+        self.camera.session.tick(130)
+        self.assertIsNone(self.camera.session.started)
+        self.assertFalse(self.camera.session.tracks)
+        # The same ID may still receive frames, but cannot restart a session.
+        self.manager.object_update(obj("update", 21), 131)
+        self.assertIsNone(self.camera.session.started)
+        # A real new occupancy transition is qualifying activity.
+        self.camera.occupancy(True, 132)
+        self.assertIsNotNone(self.camera.session.started)
+
     def test_history_overflow_fails_open(self):
         self.camera.max_history = 1
         self.manager.object_update(obj("new", 10, "a"), 3)
