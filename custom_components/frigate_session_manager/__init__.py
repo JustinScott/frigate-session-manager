@@ -66,7 +66,29 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER.exception("Could not restore shadow journal")
     runtime = {"collector": collector, "journal": journal, "availability": "unknown", "store": store,
                "receipt_shadow": ReceiptShadow()}
+    receipt_store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.receipts")
+    receipts = runtime["receipt_shadow"]
+    receipts.expected_device = entry.options.get("receipt_device_id")
+    try:
+        receipts.restore(await receipt_store.async_load(), time())
+    except Exception:
+        _LOGGER.exception("Could not restore receipt history; observation coverage incomplete")
+        receipts.gaps.append({"from": None, "to": time(), "reason": "restore_failed"})
+    runtime["receipt_store"] = receipt_store
     previous = {}
+
+    def save_receipts():
+        receipts.last_seen = time()
+        receipt_store.async_delay_save(lambda: receipts.export(time()), 10)
+
+    def session_token(camera):
+        state = collector.manager.cameras.get(camera)
+        if state is None:
+            return ""
+        state.session.tick(monotonic())
+        return f"{receipts.started_at}:{state.session.started}" if state.session.started is not None else ""
+
+    last_heartbeat = time()
 
     def record(camera, source, now, **details):
         session = collector.manager.camera(camera).session
@@ -88,6 +110,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     @callback
     def tick(_):
+        nonlocal last_heartbeat
+        if time() - last_heartbeat >= 60:
+            last_heartbeat = time()
+            save_receipts()
         now = monotonic()
         for camera in list(collector.manager.cameras):
             record(camera, "tick", now)
@@ -149,16 +175,29 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     def on_notification_attempt(event):
         # An explicit, uniquely tagged attempt from a notification script.
         # Observation only; never changes the session engine or live locks.
-        runtime["receipt_shadow"].observe_attempt(event.data)
+        data = dict(event.data)
+        camera = data.get("camera")
+        if isinstance(camera, str) and camera in OCCUPANCY_ENTITIES:
+            data["session_id"] = session_token(camera)
+        receipts.observe_attempt(data)
+        save_receipts()
 
     @callback
     def on_notification_submitted(event):
-        runtime["receipt_shadow"].observe_submission(event.data)
+        receipts.observe_submission(event.data)
+        save_receipts()
 
     @callback
     def on_notification_receipt(event):
         # Android Companion App event; unmatched receipts are counted.
-        runtime["receipt_shadow"].observe_receipt(event.data)
+        if receipts.observe_receipt(event.data):
+            attempt = receipts.attempts[event.data["receipt_attempt_id"]]
+            if attempt.camera in OCCUPANCY_ENTITIES and attempt.session_id:
+                attempt.receipt_session = ("same" if session_token(attempt.camera) == attempt.session_id
+                                           else "different_or_expired")
+            else:
+                attempt.receipt_session = "unknown"
+        save_receipts()
 
     unsubscribers.append(hass.bus.async_listen(
         "phone_notification_attempt", on_notification_attempt))
@@ -181,6 +220,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         return False
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = runtime
+    save_receipts()
 
     def unload_subscriptions():
         collector.mark_unhealthy(monotonic())
@@ -196,4 +236,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     runtime = hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
     if runtime:
         await runtime["store"].async_save(runtime["journal"].export(time()))
+        runtime["receipt_shadow"].last_seen = time()
+        await runtime["receipt_store"].async_save(runtime["receipt_shadow"].export(time()))
     return True
