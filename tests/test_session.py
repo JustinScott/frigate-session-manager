@@ -127,15 +127,27 @@ class SessionTests(unittest.TestCase):
                     session.observe_occupancy(True, activity)
                 session.record_handoff(session.started, activity)
                 session.observe_occupancy(False, vacancy)
-                session.tick(deadline - 1)
-                session.observe_occupancy(True, deadline - 0.5)
-                self.assertEqual(session.advise(deadline - 0.25), Decision.REDUNDANT,
-                                 "An early timeout must not rearm the notification")
-                session.observe_occupancy(False, deadline + 1)
-                session.tick(deadline + 65)
-                session.observe_occupancy(True, deadline + 66)
-                self.assertEqual(session.advise(deadline + 67), Decision.ALLOW,
-                                 "A vacant session must eventually rearm")
+                # The session boundary is itself part of the expiration contract.
+                session.tick(deadline - 0.001)
+                self.assertIsNotNone(session.started, "Must not expire early")
+                session.tick(deadline)
+                self.assertIsNone(session.started, "Must expire at the deadline")
+                session.observe_occupancy(True, deadline + 1)
+                self.assertEqual(session.advise(deadline + 2), Decision.ALLOW,
+                                 "Reoccupancy after the deadline must rearm")
+
+                # Independent counterexample: a return before the deadline
+                # preserves the prior notification handoff.
+                flicker = CameraSession(timeout=65)
+                flicker.set_health(True, 1)
+                flicker.observe_occupancy(True, 2)
+                if activity > 2:
+                    flicker.observe_occupancy(True, activity)
+                flicker.record_handoff(flicker.started, activity)
+                flicker.observe_occupancy(False, vacancy)
+                flicker.observe_occupancy(True, deadline - 0.5)
+                self.assertEqual(flicker.advise(deadline + 1), Decision.REDUNDANT,
+                                 "Returning before the deadline must not rearm")
 
     def test_conflicting_vacancy(self):
         self.handoff()
