@@ -35,12 +35,17 @@ class AdapterTests(unittest.TestCase):
         self.assertNotIn("a", self.camera.session.tracks)
 
     def test_review_does_not_end_session_or_authorize_suppression(self):
+        # A review alone must not be interpreted as a successful notification.
         self.assertTrue(self.manager.review_update(review("new", 10), 3))
+        self.assertEqual(self.camera.advise(3.5), Decision.ALLOW)
         self.assertFalse(self.manager.review_update(review("new", 10), 4))
+        # Only an explicit successful handoff authorizes redundant advice.
+        self.camera.session.record_handoff(self.camera.session.started, 4.5)
+        self.assertEqual(self.camera.advise(4.75), Decision.REDUNDANT)
         self.assertTrue(self.manager.review_update(review("end", 20), 5))
         self.assertFalse(self.manager.review_update(review("update", 15), 6))
-        self.assertEqual(self.camera.advise(7), Decision.ALLOW)
-        self.assertIsNotNone(self.camera.session.started)
+        # Closing the review must not end the occupied camera session.
+        self.assertEqual(self.camera.advise(7), Decision.REDUNDANT)
 
     def test_multiple_tracks_share_camera_session(self):
         self.manager.object_update(obj("new", 10, "a"), 3)
