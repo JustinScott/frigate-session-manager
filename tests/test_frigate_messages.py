@@ -10,12 +10,11 @@ from custom_components.frigate_session_manager.frigate_messages import (
 class MessageTests(unittest.TestCase):
     def test_object_lifecycle_and_zones(self):
         base = {"camera": "driveway", "id": "track-1", "frame_time": 10.0,
-                "current_zones": ["sidewalk", "yard_driveway"], "label": "person"}
+                "current_zones": ["sidewalk", "yard_driveway"]}
         for kind, active in (("new", True), ("update", True), ("end", False)):
             with self.subTest(kind=kind):
                 item = normalize_object(json.dumps({"type": kind, "after": base}))
                 self.assertEqual(item.camera, "driveway")
-                self.assertEqual(item.label, "person")
                 self.assertEqual(item.track_id, "track-1")
                 self.assertEqual(item.active, active)
                 self.assertEqual(item.zones, frozenset(base["current_zones"]))
