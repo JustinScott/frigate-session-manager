@@ -10,7 +10,7 @@ def obj(kind, stamp, track="a", camera="driveway"):
     return normalize_object({"type": kind, "after": {
         "camera": camera, "id": track, "frame_time": stamp,
         "end_time": stamp if kind == "end" else None,
-        "current_zones": ["yard_driveway"]}})
+        "current_zones": ["yard_driveway"], "label": "person"}})
 
 
 def review(kind, stamp, rid="r1"):
@@ -25,6 +25,17 @@ class AdapterTests(unittest.TestCase):
         self.camera = self.manager.camera("driveway")
         self.camera.session.set_health(True, 1)
         self.camera.occupancy(True, 2)
+
+    def test_non_person_and_unlabeled_objects_do_not_affect_person_session(self):
+        self.camera.session.record_handoff(self.camera.session.started, 3)
+        self.camera.occupancy(False, 10)
+        for label, now in (("car", 20), ("dog", 30), (None, 40)):
+            payload = {"type": "new", "after": {"camera": "driveway",
+                       "id": str(now), "frame_time": now, "label": label}}
+            self.assertFalse(self.manager.object_update(normalize_object(payload), now))
+        self.camera.session.tick(130)
+        self.camera.occupancy(True, 131)
+        self.assertEqual(self.camera.advise(132), Decision.ALLOW)
 
     def test_duplicate_and_stale_object_update(self):
         self.assertTrue(self.manager.object_update(obj("new", 10), 3))
