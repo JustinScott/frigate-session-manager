@@ -152,12 +152,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         runtime["receipt_shadow"].observe_attempt(event.data)
 
     @callback
+    def on_notification_submitted(event):
+        runtime["receipt_shadow"].observe_submission(event.data)
+
+    @callback
     def on_notification_receipt(event):
         # Android Companion App event; unmatched receipts are counted.
         runtime["receipt_shadow"].observe_receipt(event.data)
 
     unsubscribers.append(hass.bus.async_listen(
-        "frigate_session_manager_notification_attempt", on_notification_attempt))
+        "phone_notification_attempt", on_notification_attempt))
+    unsubscribers.append(hass.bus.async_listen(
+        "phone_notification_submitted", on_notification_submitted))
     unsubscribers.append(hass.bus.async_listen(
         "mobile_app_notification_received", on_notification_receipt))
 
