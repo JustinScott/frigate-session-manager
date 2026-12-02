@@ -28,3 +28,13 @@ Use monotonic receipt timestamps, test just before/at/after deadlines, and cover
 - Missing occupancy or unhealthy input => fail open (unknown / no suppression), not a confident redundant decision.
 
 Keep installation-specific entity mappings and private planning documents out of this repository.
+
+## Audit findings (2026-12-02; not all resolved)
+- `tests/test_session.py`: original conflicting-vacancy test asserted the wrong contract; repaired. Additional deadline and late-handoff test setup errors repaired. Test assertions still use some internal fields; prefer observable session decisions and journal transitions when possible.
+- `tests/test_message_adapter.py`: stale/duplicate rejection and fail-open are tested; replay test added for updates after expiry. No independent end-to-end oracle yet.
+- `tests/test_shadow_capture.py`: replay does not mark notifications sent, malformed input fails open, and observation history is bounded. Missing a complete start-to-expire-to-rearm replay with journal transitions.
+- `tests/test_frigate_messages.py`: validates payload shape, lifecycle, zones, and rejection. It does **not** test whether non-person detections can influence a person-notification session.
+- **Open contract discrepancy:** `normalize_object` does not read or filter the Frigate object `label`; `CameraState.object_update` forwards all valid object classes to the session. The HA shadow automation qualifies person activity only. Add person-vs-vehicle/non-person behavioral tests and agree on the intended eligibility contract before changing the parser.
+- **Open liveness issue:** session health defaults false; review whether live integration ever transitions it to true. A permanently unknown advisory decision is safe but not useful.
+- **Open CI evidence:** GitHub has not returned a completed workflow result for this branch. Test success is unverified.
+- **Inventory limitation:** GitHub code search returned no indexed results and directory enumeration is not supported by the available file fetch. Four test files have been directly fetched; full inventory remains unverified.
