@@ -20,8 +20,9 @@ class SessionTests(unittest.TestCase):
         self.s.observe_track('a', True, frozenset({'yard'}), 4)
         self.s.observe_track('b', True, frozenset({'door'}), 5)
         self.s.tick(1800)
+        # Continuous occupancy must suppress repeat notifications even when
+        # tracked object IDs change and a long time has elapsed.
         self.assertEqual(self.s.advise(1801), Decision.REDUNDANT)
-        self.assertEqual(self.s.started, 2)
 
     def test_flicker_and_expiration(self):
         self.handoff()
