@@ -133,3 +133,14 @@ class ReceiptShadow:
                          round(a.received_at - a.sent_at, 3) if a.received_at is not None else None)}
                     for a in self.attempts.values()
                 ]}
+
+
+def confirm_session(attempt, state, session_token, now):
+    """Only a verified initial receipt for the current session grants advice."""
+    if (attempt.stage != "initial" or attempt.device_verified is not True
+            or attempt.received_at is None or not session_token
+            or attempt.session_id != session_token or not state.reliable):
+        return False
+    session = state.session
+    session.record_handoff(session.started, now)
+    return session.notified

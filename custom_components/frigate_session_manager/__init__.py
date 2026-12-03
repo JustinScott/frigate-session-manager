@@ -6,6 +6,7 @@ import logging
 from math import isfinite
 from time import monotonic, time
 from datetime import timedelta
+from uuid import uuid4
 
 from homeassistant.components import mqtt
 from homeassistant.config_entries import ConfigEntry
@@ -17,7 +18,7 @@ from .journal import Journal, session_transition
 
 from .const import DOMAIN
 from .shadow_capture import ShadowCollector
-from .receipt_shadow import ReceiptShadow
+from .receipt_shadow import ReceiptShadow, confirm_session
 
 _LOGGER = logging.getLogger(__name__)
 TOPICS = ("frigate/events", "frigate/reviews")
@@ -88,6 +89,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         receipts.gaps.append({"from": None, "to": time(), "reason": "restore_failed"})
     runtime["receipt_store"] = receipt_store
     previous = {}
+    session_epoch = uuid4().hex
     connected = False
 
     def save_receipts():
@@ -99,7 +101,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if state is None:
             return ""
         state.session.tick(monotonic())
-        return f"{receipts.started_at}:{state.session.started}" if state.session.started is not None else ""
+        return f"{session_epoch}:{state.session.started}" if state.session.started is not None else ""
 
     last_heartbeat = time()
 
@@ -202,7 +204,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     @callback
     def on_notification_attempt(event):
         # An explicit, uniquely tagged attempt from a notification script.
-        # Observation only; never changes the session engine or live locks.
+        # Associate the attempt with the current shadow session.
         data = dict(event.data)
         camera = data.get("camera")
         if isinstance(camera, str) and camera in OCCUPANCY_ENTITIES:
@@ -220,9 +222,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # Android Companion App event; unmatched receipts are counted.
         if receipts.observe_receipt(event.data):
             attempt = receipts.attempts[event.data["receipt_attempt_id"]]
-            if attempt.camera in OCCUPANCY_ENTITIES and attempt.session_id:
-                attempt.receipt_session = ("same" if session_token(attempt.camera) == attempt.session_id
+            if isinstance(attempt.camera, str) and attempt.camera in OCCUPANCY_ENTITIES and attempt.session_id:
+                token = session_token(attempt.camera)
+                attempt.receipt_session = ("same" if token == attempt.session_id
                                            else "different_or_expired")
+                now = monotonic()
+                state = collector.manager.camera(attempt.camera)
+                if confirm_session(attempt, state, token, now):
+                    record(attempt.camera, "verified_initial_receipt", now)
             else:
                 attempt.receipt_session = "unknown"
         save_receipts()
