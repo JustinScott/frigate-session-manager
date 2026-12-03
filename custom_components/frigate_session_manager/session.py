@@ -32,9 +32,10 @@ class CameraSession:
             return False
         self.last_time = now
         if (self.started is not None and self.occupancy is False
-                and self.vacant_since is not None and not self.tracks
+                and self.vacant_since is not None
                 and now - max(self.vacant_since, self.last_activity or 0) >= self.timeout):
             self.started = self.last_activity = None
+            self.tracks.clear()  # Stale Frigate tracks must not hold the next session open.
             self.notified = False
         return True
 
@@ -73,11 +74,14 @@ class CameraSession:
             if track_id not in self.tracks and len(self.tracks) >= self.max_tracks:
                 self.set_health(False, now)
                 return
+            is_new = track_id not in self.tracks
             self.tracks[track_id] = zones
-            self._activity(now)
+            # Existing object frames are not new physical activity. Only a new
+            # track while occupancy is on can extend the inactivity deadline.
+            if is_new and self.occupancy is True:
+                self._activity(now)
         elif track_id in self.tracks:
             del self.tracks[track_id]
-            self._activity(now)
 
     def tick(self, now: float) -> None:
         self._advance(now)
