@@ -8,4 +8,5 @@ async def async_get_config_entry_diagnostics(hass, entry):
     return {"frigate_availability": runtime["availability"],
             "snapshot": runtime["collector"].diagnostics(monotonic()),
             "notification_receipts_shadow": runtime["receipt_shadow"].snapshot(),
-            "record_count": len(records), "records": records}
+            "record_count": len(records), "records": records,
+            "comparison": runtime["comparison"].snapshot()}

@@ -19,6 +19,7 @@ from .journal import Journal, session_transition
 from .const import DOMAIN
 from .shadow_capture import ShadowCollector
 from .receipt_shadow import ReceiptShadow, confirm_session
+from .comparison import Comparison
 
 _LOGGER = logging.getLogger(__name__)
 TOPICS = ("frigate/events", "frigate/reviews")
@@ -78,7 +79,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except Exception:
         _LOGGER.exception("Could not restore shadow journal")
     runtime = {"collector": collector, "journal": journal, "availability": "unknown", "store": store,
-               "receipt_shadow": ReceiptShadow()}
+               "receipt_shadow": ReceiptShadow(), "comparison": Comparison()}
     receipt_store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.receipts")
     receipts = runtime["receipt_shadow"]
     receipts.expected_device = resolve_receipt_device(dr.async_get(hass), entry.options.get("receipt_device_id"))
@@ -210,6 +211,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if isinstance(camera, str) and camera in OCCUPANCY_ENTITIES:
             data["session_id"] = session_token(camera)
         receipts.observe_attempt(data)
+        runtime["comparison"].attempt(data)
         save_receipts()
 
     @callback
@@ -234,6 +236,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 attempt.receipt_session = "unknown"
         save_receipts()
 
+    @callback
+    def on_comparison_candidate(event):
+        # Fired by the production automation immediately before its lock check.
+        # Reading the lock asynchronously from MQTT would introduce a race.
+        data = event.data
+        camera = data.get("camera")
+        if camera not in OCCUPANCY_ENTITIES:
+            return
+        now = monotonic()
+        state = collector.manager.camera(camera)
+        advice = state.advise(now).value
+        runtime["comparison"].capture(data, advice, session_token(camera))
+
+    unsubscribers.append(hass.bus.async_listen(
+        "frigate_session_comparison_candidate", on_comparison_candidate))
     unsubscribers.append(hass.bus.async_listen(
         "phone_notification_attempt", on_notification_attempt))
     unsubscribers.append(hass.bus.async_listen(
