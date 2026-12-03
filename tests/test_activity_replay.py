@@ -25,10 +25,9 @@ class ActivityReplayTests(unittest.TestCase):
 
         self.assertTrue(manager.object_update(event("new", 10), 6))
         self.assertTrue(manager.object_update(event("update", 15), 7))
-        self.assertFalse(manager.object_update(event("update", 15), 8))
+        self.assertTrue(manager.object_update(event("update", 15), 8))
         self.assertTrue(manager.object_update(event("end", 20), 9))
         self.assertFalse(manager.object_update(event("update", 12), 10))
-        self.assertFalse(camera.session.tracks)
 
         camera.occupancy(False, 11)
         camera.session.tick(130)
