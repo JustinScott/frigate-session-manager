@@ -75,7 +75,6 @@ class ShadowCollector:
                     "healthy": state.session.healthy,
                     "decision": state.advise(now).value,
                     "active": state.session.started is not None,
-                    "tracks": len(state.session.tracks),
                 }
                 for name, state in self.manager.cameras.items()
             },
