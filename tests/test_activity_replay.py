@@ -10,7 +10,7 @@ def event(kind, timestamp):
     return normalize_object({"type": kind, "after": {
         "camera": "driveway", "id": "person-1", "frame_time": timestamp,
         "end_time": timestamp if kind == "end" else None,
-        "current_zones": ["yard_driveway"]}})
+        "current_zones": ["yard_driveway"], "label": "person"}})
 
 
 class ActivityReplayTests(unittest.TestCase):
