@@ -102,10 +102,10 @@ class SessionTests(unittest.TestCase):
         self.s.tick(90)
         self.assertIsNone(self.s.started)
 
-    def test_unknown_occupancy_never_ends_session_by_timeout(self):
+    def test_unknown_occupancy_invalidates_session(self):
         self.s.observe_occupancy(None, 10)
         self.s.tick(1000)
-        self.assertIsNotNone(self.s.started)
+        self.assertIsNone(self.s.started)
         self.assertEqual(self.s.advise(1001), Decision.UNKNOWN)
 
     def test_unknown_and_health_loss(self):
@@ -124,6 +124,23 @@ class SessionTests(unittest.TestCase):
         self.s.observe_occupancy(True, 70)
         self.s.record_handoff(old, 71)
         self.assertEqual(self.s.advise(72), Decision.ALLOW)
+
+    def test_outage_invalidates_old_confirmation(self):
+        self.handoff()
+        old = self.s.started
+        self.s.set_health(False, 4)
+        self.assertEqual(self.s.advise(5), Decision.UNKNOWN)
+        self.s.set_health(True, 6)
+        self.s.observe_occupancy(True, 7)
+        self.s.record_handoff(old, 8)
+        self.assertEqual(self.s.advise(9), Decision.ALLOW)
+
+    def test_unknown_occupancy_invalidates_old_confirmation(self):
+        old = self.s.started
+        self.s.observe_occupancy(None, 4)
+        self.s.observe_occupancy(True, 5)
+        self.s.record_handoff(old, 6)
+        self.assertEqual(self.s.advise(7), Decision.ALLOW)
 
     def test_stale_receipt(self):
         self.handoff()

@@ -46,7 +46,7 @@ class CameraSession:
         self.healthy = healthy
         if not healthy:
             self.notified = False
-
+            self.started = None
             self.occupancy = None
             self.vacant_since = None
 
@@ -62,6 +62,7 @@ class CameraSession:
             self._activity(now)
         elif occupied is None:
             self.notified = False
+            self.started = None
 
     def tick(self, now: float) -> None:
         self._advance(now)
@@ -77,5 +78,5 @@ class CameraSession:
     def record_handoff(self, session_started: float, now: float) -> None:
         """Record successful delivery-action handoff, not device receipt."""
         if (self._advance(now) and self.healthy and self.occupancy is True
-                and self.started == session_started):
+                and self.started is not None and self.started == session_started):
             self.notified = True

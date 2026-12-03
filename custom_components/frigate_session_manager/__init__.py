@@ -88,6 +88,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         receipts.gaps.append({"from": None, "to": time(), "reason": "restore_failed"})
     runtime["receipt_store"] = receipt_store
     previous = {}
+    connected = False
 
     def save_receipts():
         receipts.last_seen = time()
@@ -130,9 +131,33 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         for camera in list(collector.manager.cameras):
             record(camera, "tick", now)
 
+    def refresh_health():
+        now = monotonic()
+        ready = connected and runtime["availability"] == "online"
+        for camera, entity_id in OCCUPANCY_ENTITIES.items():
+            state = collector.manager.camera(camera)
+            if not ready:
+                state.session.set_health(False, now)
+            elif not state.session.healthy:
+                # Start fresh, including any adapter fault/history from the outage.
+                collector.manager.cameras.pop(camera)
+                state = collector.manager.camera(camera)
+                state.session.set_health(True, now)
+                state.occupancy(occupancy_value(hass.states.get(entity_id)), now)
+            record(camera, "availability", now)
+
+    @callback
+    def on_connection(value):
+        nonlocal connected
+        if connected != value:
+            connected = value
+            runtime["availability"] = "unknown"
+            refresh_health()
+
     async def on_availability(message):
         value = message.payload
-        runtime["availability"] = value if value in ("online", "offline") else "unknown"
+        runtime["availability"] = value if connected and value in ("online", "offline") else "unknown"
+        refresh_health()
         journal.append({"at": time(), "source": "availability", "status": runtime["availability"]})
         store.async_delay_save(lambda: journal.export(time()), 10)
 
@@ -219,6 +244,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "mobile_app_notification_received", on_notification_receipt))
 
     try:
+        unsubscribers.append(mqtt.async_subscribe_connection_status(hass, on_connection))
+        on_connection(mqtt.is_connected(hass))
         for topic in TOPICS:
             unsubscribers.append(
                 await mqtt.async_subscribe(hass, topic, on_message, qos=0)
