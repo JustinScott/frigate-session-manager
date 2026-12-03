@@ -68,7 +68,7 @@ class ReceiptShadow:
         if attempt is None or tag != attempt.tag or data.get("confirmation") not in (True, "true"):
             self.unmatched += 1
             return False
-        if self.expected_device is not None and data.get("device_id") != self.expected_device:
+        if self.expected_device is not None and (not self.expected_device or data.get("device_id") != self.expected_device):
             self.wrong_device += 1
             return False
         if attempt.received_at is not None:
