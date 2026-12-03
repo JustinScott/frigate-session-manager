@@ -49,7 +49,7 @@ class ShadowCaptureTests(unittest.TestCase):
         self.assertEqual(camera.advise(5), Decision.REDUNDANT)
         event = {"type": "new", "after": {
             "camera": "driveway", "id": "stuck", "frame_time": 10,
-            "current_zones": ["yard_driveway"]}}
+            "current_zones": ["yard_driveway"], "label": "person"}}
         self.assertTrue(collector.ingest("frigate/events", event, 6).accepted)
         collector.observe_occupancy("driveway", False, 10)
         for now in (30, 60, 100):
