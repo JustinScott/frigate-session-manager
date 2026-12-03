@@ -24,6 +24,7 @@ class Attempt:
     submitted_at: float | None = None
     receipt_session: str = ""
     device_verified: bool | None = None
+    stage: str = "unknown"
 
 class ReceiptShadow:
     def __init__(self, timeout=DEFAULT_TIMEOUT):
@@ -48,7 +49,9 @@ class ReceiptShadow:
             return False
         if attempt_id in self.attempts:
             return False
-        self.attempts[attempt_id] = Attempt(attempt_id, tag, camera, session, now)
+        stage = data.get("stage")
+        self.attempts[attempt_id] = Attempt(attempt_id, tag, camera, session, now,
+                                            stage=stage if stage in ("initial", "update") else "unknown")
         self.prune(now)
         return True
 
@@ -123,7 +126,7 @@ class ReceiptShadow:
                 "device_validation_configured": self.expected_device is not None,
                 "attempts": [
                     {"attempt_id": a.attempt_id, "submitted": a.submitted, "tag": a.tag, "camera": a.camera, "session_id": a.session_id,
-                     "status": a.status, "attempt_at": a.sent_at, "submitted_at": a.submitted_at,
+                     "stage": a.stage, "status": a.status, "attempt_at": a.sent_at, "submitted_at": a.submitted_at,
                      "received_at": a.received_at, "device_verified": a.device_verified,
                      "receipt_session": a.receipt_session,
                      "latency_seconds": (
