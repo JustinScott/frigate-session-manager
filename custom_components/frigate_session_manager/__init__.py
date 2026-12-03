@@ -107,16 +107,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         session = collector.manager.camera(camera).session
         session.tick(now)
         started = session.started
-        old = previous.get(camera)
+        prior = previous.get(camera)
+        old = prior[0] if prior is not None else None
+        advice = collector.manager.camera(camera).advise(now).value
+        current = (started, session.occupancy, session.healthy, advice)
+        if current == prior:
+            return
         classification = ("NEW_SESSION" if started is not None and started != old
                           else "CONTINUE_SESSION" if started is not None
                           else "END_SESSION" if old is not None else "IDLE")
-        previous[camera] = started
-        if source == "tick" and classification != "END_SESSION":
-            return
+        previous[camera] = current
         journal.append({"at": time(), "camera": camera, "source": source,
                         "classification": classification, "occupancy": session.occupancy,
-                        **details})
+                        **details, "healthy": session.healthy, "advice": advice,
+                        "session_started": started})
         store.async_delay_save(lambda: journal.export(time()), 10)
         _LOGGER.debug("Frigate classification camera=%s source=%s classification=%s",
                       camera, source, classification)
