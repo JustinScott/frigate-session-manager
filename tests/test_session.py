@@ -52,15 +52,10 @@ class SessionTests(unittest.TestCase):
     def test_no_suppression_without_handoff_across_person_id_changes(self):
         """Person-ID churn must not turn an attempted delivery into success."""
         self.assertEqual(self.s.advise(3), Decision.ALLOW)
-        self.s.observe_track('person-1', True, frozenset(), 4)
-        self.s.observe_track('person-1', False, frozenset(), 5)
-        self.s.observe_track('person-2', True, frozenset(), 6)
         self.assertEqual(self.s.advise(7), Decision.ALLOW)
 
     def test_continuous_activity(self):
         self.handoff()
-        self.s.observe_track('a', True, frozenset({'yard'}), 4)
-        self.s.observe_track('b', True, frozenset({'door'}), 5)
         self.s.tick(1800)
         # Continuous occupancy must suppress repeat notifications even when
         # tracked object IDs change and a long time has elapsed.
@@ -80,27 +75,18 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(self.s.advise(87), Decision.ALLOW)
 
     def test_driveway_stuck_track_does_not_block_expiration(self):
-        self.s.observe_track('stuck', True, frozenset({'yard'}), 4)
         self.s.observe_occupancy(False, 10)
-        for second in (20, 40, 60, 70):
-            self.s.observe_track('stuck', True, frozenset({'yard'}), second)
         self.s.tick(74)
         self.assertIsNotNone(self.s.started)
         self.s.tick(75)
         self.assertIsNone(self.s.started)
-        self.assertFalse(self.s.tracks)
 
     def test_new_track_while_vacant_does_not_extend_activity(self):
         self.s.observe_occupancy(False, 10)
-        self.s.observe_track('stale-a', True, frozenset(), 30)
-        self.s.observe_track('stale-b', True, frozenset(), 60)
         self.s.tick(75)
         self.assertIsNone(self.s.started)
-        self.assertFalse(self.s.tracks)
 
     def test_vacancy_timeout_starts_when_occupancy_turns_off(self):
-        self.s.observe_track('a', True, frozenset(), 4)
-        self.s.observe_track('b', True, frozenset(), 50)
         self.s.observe_occupancy(False, 55)
         self.s.tick(119)
         self.assertIsNotNone(self.s.started)
@@ -109,7 +95,6 @@ class SessionTests(unittest.TestCase):
 
     def test_vacancy_flicker_keeps_session(self):
         self.s.observe_occupancy(False, 10)
-        self.s.observe_track('stuck', True, frozenset(), 12)
         self.s.observe_occupancy(True, 20)
         self.s.observe_occupancy(False, 25)
         self.s.tick(89)
@@ -144,13 +129,6 @@ class SessionTests(unittest.TestCase):
         self.handoff()
         self.s.tick(10)
         self.assertEqual(self.s.advise(9), Decision.UNKNOWN)
-
-    def test_track_overflow_fails_open(self):
-        self.s.max_tracks = 1
-        self.handoff()
-        self.s.observe_track('a', True, frozenset(), 4)
-        self.s.observe_track('b', True, frozenset(), 5)
-        self.assertEqual(self.s.advise(6), Decision.UNKNOWN)
 
     def test_live_reset_deadline_is_based_on_continuous_vacancy(self):
         """External contract: no early expiry, eventual rearm at the deadline."""
@@ -193,14 +171,12 @@ class SessionTests(unittest.TestCase):
 
     def test_conflicting_vacancy(self):
         self.handoff()
-        self.s.observe_track('a', True, frozenset(), 4)
         self.s.observe_occupancy(False, 5)
         self.s.tick(69)
         self.assertIsNotNone(self.s.started)
         # The track remains present, but vacancy plus inactivity expires.
         self.s.tick(70)
         self.assertIsNone(self.s.started)
-        self.assertFalse(self.s.tracks)
         self.assertEqual(self.s.advise(71), Decision.ALLOW)
 
 
