@@ -13,7 +13,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.storage import Store
-from .journal import Journal
+from .journal import Journal, session_transition
 
 from .const import DOMAIN
 from .shadow_capture import ShadowCollector
@@ -104,22 +104,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     last_heartbeat = time()
 
     def record(camera, source, now, **details):
-        session = collector.manager.camera(camera).session
-        session.tick(now)
-        started = session.started
-        old = previous.get(camera)
-        classification = ("NEW_SESSION" if started is not None and started != old
-                          else "CONTINUE_SESSION" if started is not None
-                          else "END_SESSION" if old is not None else "IDLE")
-        previous[camera] = started
-        if source == "tick" and classification != "END_SESSION":
+        row = session_transition(collector.manager.camera(camera), previous, camera, source, now, time(), **details)
+        if row is None:
             return
-        journal.append({"at": time(), "camera": camera, "source": source,
-                        "classification": classification, "occupancy": session.occupancy,
-                        **details})
+        journal.append(row)
         store.async_delay_save(lambda: journal.export(time()), 10)
         _LOGGER.debug("Frigate classification camera=%s source=%s classification=%s",
-                      camera, source, classification)
+                      camera, source, row['classification'])
 
     @callback
     def tick(_):

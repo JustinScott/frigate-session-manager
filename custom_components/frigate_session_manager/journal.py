@@ -32,3 +32,24 @@ class Journal:
             if isinstance(row, dict) and isinstance(row.get("at"), (int, float)):
                 self.append(row)
         self.prune(now)
+
+
+def session_transition(state, previous, camera, source, now, at, **details):
+    """Return a journal row only when observable session state changes."""
+    session = state.session
+    session.tick(now)
+    started = session.started
+    prior = previous.get(camera)
+    old = prior[0] if prior is not None else None
+    advice = state.advise(now).value
+    current = (started, session.occupancy, session.healthy, advice)
+    if current == prior:
+        return
+    classification = ("NEW_SESSION" if started is not None and started != old
+                      else "CONTINUE_SESSION" if started is not None
+                      else "END_SESSION" if old is not None else "IDLE")
+    previous[camera] = current
+    return {"at": at, "camera": camera, "source": source,
+                    "classification": classification, "occupancy": session.occupancy,
+                    **details, "healthy": session.healthy, "advice": advice,
+                    "session_started": started}
