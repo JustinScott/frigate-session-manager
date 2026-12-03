@@ -1,0 +1,58 @@
+"""Bounded, read-only pre-send comparison of notification candidates.
+
+The production automation must emit a pre-lock event at the exact decision point.
+No inference from asynchronous MQTT callback ordering is safe.
+"""
+from collections import deque
+from time import time
+
+CAMERAS = frozenset(("driveway", "garage", "front_door", "living_room",
+                     "office", "backyard", "mom_s_room"))
+
+class Comparison:
+    def __init__(self, max_records=2000):
+        self.rows = deque(maxlen=max_records)
+
+    def capture(self, data, advice, session_id):
+        camera = data.get("camera")
+        review = data.get("review_id")
+        locked = data.get("locked")
+        if camera not in CAMERAS or not isinstance(review, str) or not review or type(locked) is not bool:
+            return False
+        # A conservative hypothetical: unknown always sends. Only a verified
+        # same-session redundant advice can prevent delivery.
+        if advice not in ("allow", "redundant", "unknown"):
+            advice = "unknown"
+        self.rows.append({
+            "at": time(), "camera": camera, "review_id": review,
+            "locked": locked, "advice": advice, "session_id": session_id,
+            "old_shadow": data.get("old_shadow"),
+            "baseline_would_send": not locked,
+            "integration_would_send": advice != "redundant",
+            "actual_attempt_seen": False,
+        })
+        return True
+
+    def attempt(self, data):
+        camera = data.get("camera")
+        review = data.get("notification_id")
+        if not isinstance(review, str) or not review:
+            return
+        for row in reversed(self.rows):
+            if row["camera"] == camera and row["review_id"] == review:
+                row["actual_attempt_seen"] = True
+                break
+
+    def snapshot(self):
+        rows = list(self.rows)
+        return {
+            "count": len(rows),
+            "existing_lock_blocks": sum(r["locked"] for r in rows),
+            "baseline_would_send": sum(r["baseline_would_send"] for r in rows),
+            "integration_would_send": sum(r["integration_would_send"] for r in rows),
+            "actual_attempts_matched": sum(r["actual_attempt_seen"] for r in rows),
+            "incremental_suppressions": sum(r["baseline_would_send"] and not r["integration_would_send"] for r in rows),
+            "additional_sends": sum(not r["baseline_would_send"] and r["integration_would_send"] for r in rows),
+            "disagreements": sum(r["baseline_would_send"] != r["integration_would_send"] for r in rows),
+            "records": rows,
+        }
