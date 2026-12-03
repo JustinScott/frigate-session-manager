@@ -14,7 +14,6 @@ from .session import CameraSession, Decision
 @dataclass
 class CameraState:
     session: CameraSession = field(default_factory=CameraSession)
-    track_versions: dict[str, tuple[float, bool]] = field(default_factory=dict)
     review_versions: dict[str, tuple[float, str, bool]] = field(default_factory=dict)
     max_history: int = 4096
     reliable: bool = True
@@ -42,20 +41,6 @@ class CameraState:
             return False
         if not self._time(now):
             return False
-        previous = self.track_versions.get(event.track_id)
-        # End wins at an equal timestamp. An ended ID cannot be resurrected
-        # by an older or same-timestamp update.
-        if previous is not None:
-            timestamp, ended = previous
-            if event.event_time < timestamp or (event.event_time == timestamp and (ended or event.active)):
-                return False
-        if event.track_id not in self.track_versions and len(self.track_versions) >= self.max_history:
-            self._degrade(now)
-            return False
-        self.track_versions[event.track_id] = (event.event_time, not event.active)
-        self.session.observe_track(event.track_id, event.active, event.zones, now)
-        if not self.session.healthy:
-            self.reliable = False
         return True
 
     def review_update(self, event: ReviewUpdate, now: float) -> bool:
