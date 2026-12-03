@@ -25,9 +25,12 @@ class ActivityReplayTests(unittest.TestCase):
 
         self.assertTrue(manager.object_update(event("new", 10), 6))
         self.assertTrue(manager.object_update(event("update", 15), 7))
-        self.assertTrue(manager.object_update(event("update", 15), 8))
+        manager.object_update(event("update", 15), 8)
+        self.assertEqual(camera.advise(8), Decision.REDUNDANT)
         self.assertTrue(manager.object_update(event("end", 20), 9))
-        self.assertFalse(manager.object_update(event("update", 12), 10))
+        # Duplicate and stale frames are observations only; they cannot rearm.
+        manager.object_update(event("update", 12), 10)
+        self.assertEqual(camera.advise(10), Decision.REDUNDANT)
 
         camera.occupancy(False, 11)
         camera.session.tick(130)
