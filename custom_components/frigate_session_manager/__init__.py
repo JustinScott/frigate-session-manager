@@ -10,6 +10,7 @@ from datetime import timedelta
 from homeassistant.components import mqtt
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.storage import Store
 from .journal import Journal
@@ -50,6 +51,17 @@ def occupancy_value(state):
 
 
 
+def resolve_receipt_device(registry, selected_id):
+    """Translate a device selector registry ID into the mobile app event ID."""
+    if not selected_id:
+        return None
+    device = registry.async_get(selected_id)
+    identifiers = {value for domain, value in device.identifiers
+                   if domain == "mobile_app" and value} if device else set()
+    # Empty string rejects every receipt if a configured device cannot resolve.
+    return next(iter(identifiers)) if len(identifiers) == 1 else ""
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     collector = ShadowCollector()
     reset_timeout = reset_timeout_value(hass.states.get(RESET_TIMEOUT_ENTITY))
@@ -68,7 +80,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                "receipt_shadow": ReceiptShadow()}
     receipt_store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.receipts")
     receipts = runtime["receipt_shadow"]
-    receipts.expected_device = entry.options.get("receipt_device_id")
+    receipts.expected_device = resolve_receipt_device(dr.async_get(hass), entry.options.get("receipt_device_id"))
     try:
         receipts.restore(await receipt_store.async_load(), time())
     except Exception:
@@ -228,7 +240,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             unsubscribe()
 
     async def update_options(hass, updated_entry):
-        receipts.expected_device = updated_entry.options.get("receipt_device_id")
+        receipts.expected_device = resolve_receipt_device(dr.async_get(hass), updated_entry.options.get("receipt_device_id"))
 
     entry.async_on_unload(entry.add_update_listener(update_options))
     entry.async_on_unload(unload_subscriptions)
