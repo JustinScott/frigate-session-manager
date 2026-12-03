@@ -18,6 +18,7 @@ from .journal import Journal
 from .const import DOMAIN
 from .shadow_capture import ShadowCollector
 from .receipt_shadow import ReceiptShadow
+from .reliability import Reliability
 
 _LOGGER = logging.getLogger(__name__)
 TOPICS = ("frigate/events", "frigate/reviews")
@@ -88,6 +89,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         receipts.gaps.append({"from": None, "to": time(), "reason": "restore_failed"})
     runtime["receipt_store"] = receipt_store
     previous = {}
+    reliability = Reliability(collector.manager, OCCUPANCY_ENTITIES)
+    runtime['reliability'] = reliability
 
     def save_receipts():
         receipts.last_seen = time()
@@ -120,6 +123,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER.debug("Frigate classification camera=%s source=%s classification=%s",
                       camera, source, classification)
 
+    def record_reliability(transitions):
+        for camera, reason in transitions:
+            journal.append({'at': time(), 'camera': camera, 'source': 'reliability',
+                            'reason': reason, 'healthy': reason == 'ready'})
+            record(camera, 'reliability_state', monotonic())
+        if transitions:
+            store.async_delay_save(lambda: journal.export(time()), 10)
+
+    @callback
+    def on_connection(connected):
+        record_reliability(reliability.connection(connected, monotonic()))
+        runtime['availability'] = reliability.availability
+
     @callback
     def tick(_):
         nonlocal last_heartbeat
@@ -127,18 +143,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             last_heartbeat = time()
             save_receipts()
         now = monotonic()
+        record_reliability(reliability.reconcile(now))
+        now = monotonic()
         for camera in list(collector.manager.cameras):
             record(camera, "tick", now)
 
     async def on_availability(message):
         value = message.payload
         runtime["availability"] = value if value in ("online", "offline") else "unknown"
+        record_reliability(reliability.frigate(runtime["availability"], monotonic()))
         journal.append({"at": time(), "source": "availability", "status": runtime["availability"]})
         store.async_delay_save(lambda: journal.export(time()), 10)
 
 
     for camera, entity_id in OCCUPANCY_ENTITIES.items():
-        collector.observe_occupancy(camera, occupancy_value(hass.states.get(entity_id)), monotonic())
+        reliability.occupancy[camera] = occupancy_value(hass.states.get(entity_id))
+        collector.observe_occupancy(camera, reliability.occupancy[camera], monotonic())
         record(camera, "startup", monotonic())
 
     @callback
@@ -160,9 +180,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entity_id = event.data.get("entity_id")
         for camera, configured_entity in OCCUPANCY_ENTITIES.items():
             if entity_id == configured_entity:
-                collector.observe_occupancy(
+                record_reliability(reliability.observe(
                     camera, occupancy_value(event.data.get("new_state")), monotonic()
-                )
+                ))
                 record(camera, "occupancy", monotonic())
                 break
 
@@ -219,6 +239,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "mobile_app_notification_received", on_notification_receipt))
 
     try:
+        unsubscribers.append(mqtt.async_subscribe_connection_status(hass, on_connection))
+        on_connection(mqtt.is_connected(hass))
         for topic in TOPICS:
             unsubscribers.append(
                 await mqtt.async_subscribe(hass, topic, on_message, qos=0)
