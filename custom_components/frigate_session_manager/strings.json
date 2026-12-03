@@ -9,5 +9,16 @@
     "abort": {
       "single_instance_allowed": "Frigate Session Manager is already configured."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Notification receipt monitoring",
+        "description": "Select the Companion App device expected to acknowledge notifications. Leaving it unset records unverified receipts only.",
+        "data": {
+          "receipt_device_id": "Receiving phone"
+        }
+      }
+    }
   }
 }
