@@ -115,7 +115,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             return
         journal.append({"at": time(), "camera": camera, "source": source,
                         "classification": classification, "occupancy": session.occupancy,
-                        "tracks": len(session.tracks), **details})
+                        **details})
         store.async_delay_save(lambda: journal.export(time()), 10)
         _LOGGER.debug("Frigate classification camera=%s source=%s classification=%s",
                       camera, source, classification)
