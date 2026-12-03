@@ -20,6 +20,10 @@ The sole purpose is to reduce redundant Frigate notifications during continuous 
 - Every PR must address one concrete problem, explain why its complexity is necessary, and include behavioral tests. Defer speculative features and request approval for scope expansion.
 - Review this directive before planning or modifying code. If a simpler implementation satisfies the same observable behavior, choose it.
 
+## Deferred roadmap: cross-camera deduplication
+
+Optional correlation of activity across neighboring cameras remains an intended future feature (for example, driveway → front door → driveway). Keep camera sessions independent and notification advice sufficiently decoupled to permit a small correlation layer later. Do not implement speculative abstractions or identity tracking now. Pursue this only if a simple, maintainable approach can reduce duplicates without unjustified suppression of distinct activity; uncertainty must allow notifications. Temporal proximity alone is not proof of object identity. If the feature requires elaborate tracking or substantial architectural complexity, defer it.
+
 ## Requirements
 
 - Home Assistant with MQTT configured.
