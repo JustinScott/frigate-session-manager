@@ -227,6 +227,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         for unsubscribe in unsubscribers:
             unsubscribe()
 
+    async def update_options(hass, updated_entry):
+        receipts.expected_device = updated_entry.options.get("receipt_device_id")
+
+    entry.async_on_unload(entry.add_update_listener(update_options))
     entry.async_on_unload(unload_subscriptions)
     return True
 
