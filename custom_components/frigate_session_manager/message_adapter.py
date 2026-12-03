@@ -44,7 +44,7 @@ class CameraState:
         return True
 
     def review_update(self, event: ReviewUpdate, now: float) -> bool:
-        if not self._time(now):
+        if not isfinite(now) or now < self.session.last_time:
             return False
         previous = self.review_versions.get(event.review_id)
         if previous is not None:
@@ -61,8 +61,7 @@ class CameraState:
                 elif severity == "alert" and event.severity != "alert":
                     return False
         if previous is None and len(self.review_versions) >= self.max_history:
-            self._degrade(now)
-            return False
+            self.review_versions.pop(next(iter(self.review_versions)))
         self.review_versions[event.review_id] = (event.event_time, event.severity, event.ended)
         return True
 
