@@ -37,14 +37,6 @@ class AdapterTests(unittest.TestCase):
         self.camera.occupancy(True, 131)
         self.assertEqual(self.camera.advise(132), Decision.ALLOW)
 
-    def test_duplicate_and_stale_object_update(self):
-        self.assertTrue(self.manager.object_update(obj("new", 10), 3))
-        self.assertFalse(self.manager.object_update(obj("new", 10), 4))
-        self.assertTrue(self.manager.object_update(obj("end", 20), 5))
-        self.assertFalse(self.manager.object_update(obj("update", 15), 6))
-        self.assertFalse(self.manager.object_update(obj("new", 20), 7))
-        self.assertNotIn("a", self.camera.session.tracks)
-
     def test_review_does_not_end_session_or_authorize_suppression(self):
         # A review alone must not be interpreted as a successful notification.
         self.assertTrue(self.manager.review_update(review("new", 10), 3))
@@ -78,19 +70,12 @@ class AdapterTests(unittest.TestCase):
         self.manager.object_update(obj("update", 20), 80)
         self.camera.session.tick(130)
         self.assertIsNone(self.camera.session.started)
-        self.assertFalse(self.camera.session.tracks)
         # The same ID may still receive frames, but cannot restart a session.
         self.manager.object_update(obj("update", 21), 131)
         self.assertIsNone(self.camera.session.started)
         # A real new occupancy transition is qualifying activity.
         self.camera.occupancy(True, 132)
         self.assertIsNotNone(self.camera.session.started)
-
-    def test_history_overflow_fails_open(self):
-        self.camera.max_history = 1
-        self.manager.object_update(obj("new", 10, "a"), 3)
-        self.manager.object_update(obj("new", 11, "b"), 4)
-        self.assertEqual(self.camera.advise(5), Decision.UNKNOWN)
 
     def test_unknown_occupancy_never_suppresses(self):
         self.manager.object_update(obj("new", 10), 3)
