@@ -16,6 +16,7 @@ class ReceiptShadowTests(unittest.TestCase):
 
     def test_service_submission_without_receipt_times_out(self):
         self.shadow.observe_attempt(self.attempt, now=100)
+        self.assertTrue(self.shadow.observe_submission(self.attempt, now=101))
         self.assertEqual(self.shadow.snapshot(now=159)["counts"]["pending"], 1)
         self.assertEqual(self.shadow.snapshot(now=160)["counts"]["timed_out"], 1)
 
@@ -57,6 +58,40 @@ class ReceiptShadowTests(unittest.TestCase):
         records = self.shadow.snapshot(now=202)["attempts"]
         self.assertEqual(records[0]["status"], "confirmed_late")
         self.assertEqual(records[1]["status"], "pending")
+
+    def test_restart_preserves_pending_attempt_and_late_receipt(self):
+        self.shadow.observe_attempt(self.attempt, now=100)
+        self.shadow.observe_submission(self.attempt, now=101)
+        self.shadow.last_seen = 110
+        restored = ReceiptShadow()
+        restored.restore(self.shadow.export(110), 200)
+        self.assertTrue(restored.observe_receipt({
+            "receipt_attempt_id": "a1", "tag": "unique-1", "confirmation": True
+        }, now=205))
+        snapshot = restored.snapshot(206)
+        record = snapshot["attempts"][0]
+        self.assertEqual(record["status"], "confirmed_late")
+        self.assertEqual(record["submitted_at"], 101)
+        self.assertEqual(record["received_at"], 205)
+        self.assertEqual(snapshot["gaps"][-1], {"from": 110, "to": 200})
+
+    def test_expected_device_rejects_wrong_and_missing_device(self):
+        self.shadow.expected_device = "expected"
+        self.shadow.observe_attempt(self.attempt, now=100)
+        receipt = {"receipt_attempt_id": "a1", "tag": "unique-1", "confirmation": True}
+        self.assertFalse(self.shadow.observe_receipt(receipt, now=101))
+        self.assertFalse(self.shadow.observe_receipt(dict(receipt, device_id="other"), now=102))
+        self.assertEqual(self.shadow.snapshot(103)["counts"]["pending"], 1)
+        self.assertTrue(self.shadow.observe_receipt(dict(receipt, device_id="expected"), now=104))
+        snapshot = self.shadow.snapshot(105)
+        self.assertEqual(snapshot["wrong_device"], 2)
+        self.assertTrue(snapshot["attempts"][0]["device_verified"])
+
+    def test_retention_reports_discarded_records(self):
+        self.shadow.observe_attempt(self.attempt, now=100)
+        snapshot = self.shadow.snapshot(100 + 14 * 86400 + 1)
+        self.assertEqual(snapshot["attempts"], [])
+        self.assertEqual(snapshot["discarded"], 1)
 
 if __name__ == "__main__":
     unittest.main()
