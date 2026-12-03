@@ -77,6 +77,12 @@ class AdapterTests(unittest.TestCase):
         self.camera.occupancy(True, 132)
         self.assertIsNotNone(self.camera.session.started)
 
+    def test_object_churn_does_not_degrade_occupied_session(self):
+        self.camera.session.record_handoff(self.camera.session.started, 3)
+        for i in range(5000):
+            self.manager.object_update(obj("new", i + 10, str(i)), i + 4)
+        self.assertEqual(self.camera.advise(5004), Decision.REDUNDANT)
+
     def test_unknown_occupancy_never_suppresses(self):
         self.manager.object_update(obj("new", 10), 3)
         self.camera.session.record_handoff(self.camera.session.started, 4)
