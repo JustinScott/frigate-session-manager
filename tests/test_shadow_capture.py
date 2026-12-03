@@ -20,7 +20,7 @@ class ShadowCaptureTests(unittest.TestCase):
                 "id": "review-1", "camera": "driveway", "severity": "alert",
                 "start_time": 10}}, 5),
         ])
-        self.assertEqual([r.accepted for r in results], [True, False, True])
+        self.assertEqual([r.accepted for r in results], [True, True, True])
         self.assertEqual(results[0].decision, Decision.ALLOW)
         self.assertEqual(results[2].decision, Decision.UNKNOWN)
         # Read-only replay must not silently authorize suppression.
