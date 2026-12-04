@@ -9,9 +9,9 @@ async def async_get_config_entry_diagnostics(hass, entry):
     receipts = runtime["receipt_shadow"].snapshot()
     return {"comparison_summary": {**summary, "receipt_counts": receipts["counts"],
             "unmatched_receipts": receipts["unmatched_receipts"],
-            "coverage_note": "Comparison is in-memory; receipts persist across restarts."},
+            "coverage_note": "Comparison and receipts persist across restarts after this version is installed.",},
             "frigate_availability": runtime["availability"],
             "snapshot": runtime["collector"].diagnostics(monotonic()),
             "notification_receipts_shadow": runtime["receipt_shadow"].snapshot(),
-            "record_count": len(records), "records": records,
+            "record_count": len(records), "journal_compacted_on_restore": runtime["journal"].compacted_on_restore, "records": records,
             "comparison": runtime["comparison"].snapshot()}
