@@ -10,8 +10,14 @@ CAMERAS = frozenset(("driveway", "garage", "front_door", "living_room",
                      "office", "backyard", "mom_s_room"))
 
 class Comparison:
-    def __init__(self, max_records=2000):
+    def __init__(self, max_records=2000, days=30):
         self.rows = deque(maxlen=max_records)
+        self.age = days * 86400
+
+    def prune(self, now=None):
+        cutoff = (time() if now is None else now) - self.age
+        while self.rows and self.rows[0]["at"] < cutoff:
+            self.rows.popleft()
 
     def restore(self, data):
         """Restore bounded comparison candidates after a restart."""
@@ -22,8 +28,10 @@ class Comparison:
                     and isinstance(row.get("at"), (int, float))
                     and type(row.get("locked")) is bool):
                 self.rows.append(row.copy())
+        self.prune()
 
     def export(self):
+        self.prune()
         return {"records": list(self.rows)}
 
     def capture(self, data, advice, session_id):
@@ -36,6 +44,7 @@ class Comparison:
         # same-session redundant advice can prevent delivery.
         if advice not in ("allow", "redundant", "unknown"):
             advice = "unknown"
+        self.prune()
         self.rows.append({
             "at": time(), "camera": camera, "review_id": review,
             "locked": locked, "advice": advice, "session_id": session_id,
@@ -63,6 +72,7 @@ class Comparison:
                 break
 
     def snapshot(self, include_records=True):
+        self.prune()
         rows = list(self.rows)
         baseline = sum(r["baseline_would_send"] for r in rows)
         proposed = sum(r["integration_would_send"] for r in rows)
