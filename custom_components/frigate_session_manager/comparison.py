@@ -13,6 +13,19 @@ class Comparison:
     def __init__(self, max_records=2000):
         self.rows = deque(maxlen=max_records)
 
+    def restore(self, data):
+        """Restore bounded comparison candidates after a restart."""
+        for row in (data or {}).get("records", []):
+            if (isinstance(row, dict)
+                    and row.get("camera") in CAMERAS
+                    and isinstance(row.get("review_id"), str)
+                    and isinstance(row.get("at"), (int, float))
+                    and type(row.get("locked")) is bool):
+                self.rows.append(row.copy())
+
+    def export(self):
+        return {"records": list(self.rows)}
+
     def capture(self, data, advice, session_id):
         camera = data.get("camera")
         review = data.get("review_id")

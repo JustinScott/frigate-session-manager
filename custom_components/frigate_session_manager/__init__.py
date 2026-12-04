@@ -80,6 +80,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER.exception("Could not restore shadow journal")
     runtime = {"collector": collector, "journal": journal, "availability": "unknown", "store": store,
                "receipt_shadow": ReceiptShadow(), "comparison": Comparison()}
+    comparison_store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.comparison")
+    try:
+        runtime["comparison"].restore(await comparison_store.async_load())
+    except Exception:
+        _LOGGER.exception("Could not restore shadow comparison history")
+    runtime["comparison_store"] = comparison_store
     receipt_store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.receipts")
     receipts = runtime["receipt_shadow"]
     receipts.expected_device = resolve_receipt_device(dr.async_get(hass), entry.options.get("receipt_device_id"))
@@ -92,6 +98,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     previous = {}
     session_epoch = uuid4().hex
     connected = False
+
+    def save_comparison():
+        comparison_store.async_delay_save(lambda: runtime["comparison"].export(), 10)
 
     def save_receipts():
         receipts.last_seen = time()
@@ -212,6 +221,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             data["session_id"] = session_token(camera)
         receipts.observe_attempt(data)
         runtime["comparison"].attempt(data)
+        save_comparison()
         save_receipts()
 
     @callback
@@ -247,7 +257,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         now = monotonic()
         state = collector.manager.camera(camera)
         advice = state.advise(now).value
-        runtime["comparison"].capture(data, advice, session_token(camera))
+        if runtime["comparison"].capture(data, advice, session_token(camera)):
+            save_comparison()
 
     unsubscribers.append(hass.bus.async_listen(
         "frigate_session_comparison_candidate", on_comparison_candidate))
@@ -294,6 +305,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     runtime = hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
     if runtime:
         await runtime["store"].async_save(runtime["journal"].export(time()))
+        await runtime["comparison_store"].async_save(runtime["comparison"].export())
         runtime["receipt_shadow"].last_seen = time()
         await runtime["receipt_store"].async_save(runtime["receipt_shadow"].export(time()))
     return True
