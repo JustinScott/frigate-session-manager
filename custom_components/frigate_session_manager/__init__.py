@@ -119,8 +119,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         row = session_transition(collector.manager.camera(camera), previous, camera, source, now, time(), **details)
         if row is None:
             return
-        journal.append(row)
-        store.async_delay_save(lambda: journal.export(time()), 10)
+        if journal.append(row):
+            store.async_delay_save(lambda: journal.export(time()), 10)
         _LOGGER.debug("Frigate classification camera=%s source=%s classification=%s",
                       camera, source, row['classification'])
 
