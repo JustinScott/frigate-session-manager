@@ -9,6 +9,7 @@ class Journal:
         self.max_records = max_records
         self.rows = deque()
         self.size = 0
+        self.compacted_on_restore = 0
 
     def append(self, row):
         size = len(json.dumps(row, ensure_ascii=True).encode()) + 2
@@ -28,9 +29,25 @@ class Journal:
         return {"records": [row for row, _ in self.rows]}
 
     def restore(self, data, now):
+        """Compact legacy duplicate observations without dropping state changes.
+
+        Older releases wrote repeated CONTINUE_SESSION observations for the
+        same camera, source and state. Retain the first occurrence of each
+        consecutive run, and retain every decision, health or session change.
+        """
+        previous = None
         for row in (data or {}).get("records", []):
-            if isinstance(row, dict) and isinstance(row.get("at"), (int, float)):
-                self.append(row)
+            if not isinstance(row, dict) or not isinstance(row.get("at"), (int, float)):
+                continue
+            # Compare every field except the timestamp. Restrict compaction to
+            # legacy continuation rows; never merge session boundaries/errors.
+            signature = {key: value for key, value in row.items() if key != "at"}
+            if (row.get("classification") == "CONTINUE_SESSION"
+                    and previous == signature):
+                self.compacted_on_restore += 1
+                continue
+            self.append(row)
+            previous = signature
         self.prune(now)
 
 
