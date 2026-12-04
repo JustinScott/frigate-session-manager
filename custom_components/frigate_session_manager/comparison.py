@@ -30,29 +30,42 @@ class Comparison:
             "baseline_would_send": not locked,
             "integration_would_send": advice != "redundant",
             "actual_attempt_seen": False,
+            "actual_initial_attempts": 0,
+            "actual_update_attempts": 0,
         })
         return True
 
     def attempt(self, data):
         camera = data.get("camera")
-        review = data.get("notification_id")
+        review = data.get("notification_id") or data.get("tag")
         if not isinstance(review, str) or not review:
             return
         for row in reversed(self.rows):
             if row["camera"] == camera and row["review_id"] == review:
                 row["actual_attempt_seen"] = True
+                if data.get("stage") == "initial":
+                    row["actual_initial_attempts"] += 1
+                elif data.get("stage") == "update":
+                    row["actual_update_attempts"] += 1
                 break
 
-    def snapshot(self):
+    def snapshot(self, include_records=True):
         rows = list(self.rows)
+        baseline = sum(r["baseline_would_send"] for r in rows)
+        proposed = sum(r["integration_would_send"] for r in rows)
         return {
             "count": len(rows),
             "existing_lock_blocks": sum(r["locked"] for r in rows),
-            "baseline_would_send": sum(r["baseline_would_send"] for r in rows),
-            "integration_would_send": sum(r["integration_would_send"] for r in rows),
+            "baseline_would_send": baseline,
+            "integration_would_send": proposed,
+            "reduction_percent": round(100 * (baseline - proposed) / baseline, 2) if baseline else None,
+            "window_start": rows[0]["at"] if rows else None,
+            "window_end": rows[-1]["at"] if rows else None,
+            "actual_initial_attempts": sum(r["actual_initial_attempts"] for r in rows),
+            "actual_update_attempts": sum(r["actual_update_attempts"] for r in rows),
             "actual_attempts_matched": sum(r["actual_attempt_seen"] for r in rows),
             "incremental_suppressions": sum(r["baseline_would_send"] and not r["integration_would_send"] for r in rows),
             "additional_sends": sum(not r["baseline_would_send"] and r["integration_would_send"] for r in rows),
             "disagreements": sum(r["baseline_would_send"] != r["integration_would_send"] for r in rows),
-            "records": rows,
+            **({"records": rows} if include_records else {}),
         }

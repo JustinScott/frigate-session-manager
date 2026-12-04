@@ -15,6 +15,21 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(s["incremental_suppressions"], 1)
         self.assertEqual(s["actual_attempts_matched"], 1)
 
+    def test_tag_correlation_and_compact_summary(self):
+        c = Comparison()
+        c.capture({"camera": "driveway", "review_id": "r1", "locked": False}, "allow", "s1")
+        c.attempt({"camera": "driveway", "tag": "r1", "stage": "initial"})
+        c.attempt({"camera": "driveway", "tag": "r1", "stage": "update"})
+        s = c.snapshot(include_records=False)
+        self.assertEqual(s["actual_attempts_matched"], 1)
+        self.assertEqual(s["actual_initial_attempts"], 1)
+        self.assertEqual(s["actual_update_attempts"], 1)
+        self.assertEqual(s["reduction_percent"], 0)
+        self.assertNotIn("records", s)
+
+    def test_empty_denominator(self):
+        self.assertIsNone(Comparison().snapshot(include_records=False)["reduction_percent"])
+
     def test_unknown_fails_open(self):
         c = Comparison()
         c.capture({"camera": "garage", "review_id": "a", "locked": True}, "unknown", "")
