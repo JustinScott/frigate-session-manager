@@ -77,6 +77,6 @@ class CameraSession:
 
     def record_handoff(self, session_started: float, now: float) -> None:
         """Record successful delivery-action handoff, not device receipt."""
-        if (self._advance(now) and self.healthy and self.occupancy is True
+        if (self._advance(now) and self.healthy and self.occupancy is not None
                 and self.started is not None and self.started == session_started):
             self.notified = True
