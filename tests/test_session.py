@@ -117,6 +117,21 @@ class SessionTests(unittest.TestCase):
         self.s.set_health(False, 8)
         self.assertEqual(self.s.advise(9), Decision.UNKNOWN)
 
+    def test_receipt_during_vacancy_preserves_confirmation(self):
+        old = self.s.started
+        self.s.observe_occupancy(False, 10)
+        self.s.record_handoff(old, 30)
+        self.assertEqual(self.s.advise(31), Decision.ALLOW)
+        self.s.observe_occupancy(True, 60)
+        self.assertEqual(self.s.advise(61), Decision.REDUNDANT)
+
+    def test_receipt_at_vacancy_deadline_cannot_suppress(self):
+        old = self.s.started
+        self.s.observe_occupancy(False, 10)
+        self.s.record_handoff(old, 75)
+        self.s.observe_occupancy(True, 76)
+        self.assertEqual(self.s.advise(77), Decision.ALLOW)
+
     def test_late_handoff(self):
         old = self.s.started
         self.s.observe_occupancy(False, 4)
